@@ -1,17 +1,34 @@
 /**
  * Bekal Go - Main Application Orchestrator
- * Coordinates separated views for Customer, Merchant, and Admin
+ * Coordinates authentication gateway & role-locked views for Customer, Merchant, and Admin
  */
 
 class BekalGoApp {
   constructor() {
     this.currentRole = 'customer'; // 'customer' | 'merchant' | 'admin'
+    this.session = null;
   }
 
   init() {
-    // Read initial role from store
-    const state = window.bekalStore.getState();
-    this.currentRole = state.currentUser.role || 'customer';
+    this.session = window.bekalAuth ? window.bekalAuth.getSession() : null;
+
+    const gatewayEl = document.getElementById('auth-gateway');
+    const appShellEl = document.getElementById('app-shell');
+
+    // If not authenticated, render the Role Login Gateway
+    if (!this.session) {
+      if (gatewayEl) gatewayEl.style.display = 'block';
+      if (appShellEl) appShellEl.style.display = 'none';
+      this.renderGatewayTrialTable();
+      return;
+    }
+
+    // Authenticated: show app shell & sync user state
+    if (gatewayEl) gatewayEl.style.display = 'none';
+    if (appShellEl) appShellEl.style.display = 'flex';
+
+    window.bekalStore.syncAuthenticatedUser(this.session);
+    this.currentRole = this.session.role;
 
     // Subscribe to store updates
     window.bekalStore.subscribe((newState) => {
@@ -23,25 +40,45 @@ class BekalGoApp {
     if (window.merchantCtrl) window.merchantCtrl.init();
     if (window.adminCtrl) window.adminCtrl.init();
 
-    this.switchRole(this.currentRole);
+    this.activateAuthenticatedView(this.currentRole);
     this.updateSimRibbon();
     this.updateHeaderProfile();
   }
 
-  switchRole(role, extra = {}) {
-    this.currentRole = role;
-    window.bekalStore.setCurrentRole(role, extra);
+  renderGatewayTrialTable() {
+    const tbody = document.getElementById('gateway-trial-tbody');
+    if (!tbody || !window.bekalAuth) return;
 
-    // Update active class on role tabs
-    const buttons = document.querySelectorAll('.role-tab-btn');
-    buttons.forEach(btn => {
-      btn.classList.remove('active');
-      if (btn.getAttribute('data-role') === role) {
-        btn.classList.add('active');
-      }
+    const accounts = window.bekalAuth.getTrialAccounts();
+    const rows = [];
+
+    const rolesOrder = [
+      { key: 'customer', label: '👨‍👩‍👧 Pelanggan', tagClass: 'tag-success', page: 'login-pelanggan.html' },
+      { key: 'merchant', label: '🍳 Mitra Tenant', tagClass: 'tag-warning', page: 'login-mitra.html' },
+      { key: 'admin', label: '🛡️ Platform Admin', tagClass: 'tag-info', page: 'login-admin.html' }
+    ];
+
+    rolesOrder.forEach(r => {
+      (accounts[r.key] || []).forEach(acc => {
+        rows.push(`
+          <tr>
+            <td><span class="tag ${r.tagClass}">${r.label}</span></td>
+            <td><strong>${acc.name}</strong><div style="font-size:0.74rem; color:var(--text-muted);">${acc.subtitle}</div></td>
+            <td><code>${acc.email}</code></td>
+            <td><code>${acc.password}</code></td>
+            <td><a href="${r.page}" style="font-weight:700; color:var(--primary-dark); text-decoration:none;">Masuk &rarr;</a></td>
+          </tr>
+        `);
+      });
     });
 
-    // Toggle view containers
+    tbody.innerHTML = rows.join('');
+  }
+
+  activateAuthenticatedView(role) {
+    this.currentRole = role;
+
+    // Toggle view containers (strictly role-locked to logged-in session)
     const views = {
       customer: document.getElementById('customer-view'),
       merchant: document.getElementById('merchant-view'),
@@ -58,17 +95,41 @@ class BekalGoApp {
       }
     });
 
-    // Re-render active view
-    if (role === 'customer' && window.customerCtrl) {
+    this.refreshActiveView();
+    this.updateHeaderProfile();
+    if (window.soundFx) window.soundFx.init();
+  }
+
+  refreshActiveView() {
+    if (this.currentRole === 'customer' && window.customerCtrl) {
       window.customerCtrl.render();
-    } else if (role === 'merchant' && window.merchantCtrl) {
+    } else if (this.currentRole === 'merchant' && window.merchantCtrl) {
       window.merchantCtrl.render();
-    } else if (role === 'admin' && window.adminCtrl) {
+    } else if (this.currentRole === 'admin' && window.adminCtrl) {
       window.adminCtrl.render();
     }
+  }
 
-    this.updateHeaderProfile();
-    window.soundFx.init();
+  switchRole(role, extra = {}) {
+    // Preserve compatibility if internal code calls switchRole, but enforce session lock
+    if (this.session && role !== this.session.role) {
+      const meta = window.bekalAuth.getRoleMeta(role);
+      this.showToast(`Akses ditolak. Silakan login lewat portal ${meta ? meta.label : role}.`, 'warning');
+      return;
+    }
+    window.bekalStore.setCurrentRole(role, extra);
+    this.activateAuthenticatedView(role);
+  }
+
+  logoutToRoleLogin() {
+    if (!window.bekalAuth) return;
+    const meta = window.bekalAuth.getRoleMeta(this.currentRole);
+    window.bekalAuth.logout(meta ? meta.loginPage : 'index.html');
+  }
+
+  logoutToGateway() {
+    if (!window.bekalAuth) return;
+    window.bekalAuth.logout('index.html');
   }
 
   handleStateChange(state) {
@@ -80,6 +141,26 @@ class BekalGoApp {
     const state = window.bekalStore.getState();
     const walletChip = document.getElementById('header-wallet-chip');
     const roleIndicator = document.getElementById('header-role-indicator');
+    const portalBadge = document.getElementById('auth-portal-badge');
+
+    if (portalBadge) {
+      if (this.currentRole === 'customer') {
+        portalBadge.innerHTML = `👨‍👩‍👧 Portal Pelanggan Terverifikasi`;
+        portalBadge.style.background = '#ECFDF5';
+        portalBadge.style.color = '#047857';
+        portalBadge.style.borderColor = '#A7F3D0';
+      } else if (this.currentRole === 'merchant') {
+        portalBadge.innerHTML = `🍳 Portal Mitra Tenant Terverifikasi`;
+        portalBadge.style.background = '#FFFBEB';
+        portalBadge.style.color = '#B45309';
+        portalBadge.style.borderColor = '#FDE68A';
+      } else if (this.currentRole === 'admin') {
+        portalBadge.innerHTML = `🛡️ Portal Platform Admin Terverifikasi`;
+        portalBadge.style.background = '#EEF2FF';
+        portalBadge.style.color = '#3730A3';
+        portalBadge.style.borderColor = '#C7D2FE';
+      }
+    }
 
     if (walletChip) {
       if (this.currentRole === 'customer') {
@@ -94,19 +175,20 @@ class BekalGoApp {
     }
 
     if (roleIndicator) {
+      const emailLabel = this.session ? ` &bull; ${this.session.email}` : '';
       if (this.currentRole === 'customer') {
-        roleIndicator.innerHTML = `👨‍👩‍👧 <span>${state.currentUser.name}</span>`;
+        roleIndicator.innerHTML = `👨‍👩‍👧 <span>${state.currentUser.name}${emailLabel}</span>`;
         roleIndicator.style.background = '#ECFDF5';
         roleIndicator.style.color = '#047857';
         roleIndicator.style.borderColor = '#A7F3D0';
       } else if (this.currentRole === 'merchant') {
         const currentTenant = state.tenants.find(t => t.id === state.activeMerchantId) || state.tenants[0];
-        roleIndicator.innerHTML = `🍳 <span>Mitra: ${currentTenant.name.split('(')[0]}</span>`;
+        roleIndicator.innerHTML = `🍳 <span>${currentTenant.name.split('(')[0].trim()}${emailLabel}</span>`;
         roleIndicator.style.background = '#FFFBEB';
         roleIndicator.style.color = '#B45309';
         roleIndicator.style.borderColor = '#FDE68A';
       } else if (this.currentRole === 'admin') {
-        roleIndicator.innerHTML = `🛡️ <span>Operator Bekal Go</span>`;
+        roleIndicator.innerHTML = `🛡️ <span>${state.currentUser.name || 'Operator Bekal Go'}${emailLabel}</span>`;
         roleIndicator.style.background = '#EEF2FF';
         roleIndicator.style.color = '#4338CA';
         roleIndicator.style.borderColor = '#C7D2FE';

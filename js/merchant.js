@@ -64,15 +64,13 @@ class MerchantController {
             </div>
           </div>
 
-          <div class="tenant-switcher-box">
-            <label>Ganti Akun Mitra:</label>
-            <select class="custom-select" onchange="window.merchantCtrl.changeActiveMerchant(this.value)">
-              ${state.tenants.map(t => `
-                <option value="${t.id}" ${t.id === currentTenant.id ? 'selected' : ''}>
-                  ${t.name}
-                </option>
-              `).join('')}
-            </select>
+          <div class="tenant-switcher-box" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <span class="tag tag-info" style="font-size:0.78rem;">
+              🔐 Akun: ${state.currentUser.email || 'mitra@bekalgo.id'}
+            </span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="window.app.logoutToRoleLogin()">
+              ⇄ Ganti Akun Mitra
+            </button>
           </div>
         </div>
 

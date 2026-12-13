@@ -12,11 +12,34 @@ const DEFAULT_STATE = {
     role: 'customer',
     id: 'user_sari',
     name: 'Ibu Sari Rahayu',
+    email: 'sari.rahayu@bekalgo.id',
     phone: '0812-3456-7890',
     childName: 'Kenzo (Kelas 3B)',
     defaultSchoolId: 'SCH01',
     walletBalance: 135000,
   },
+
+  // Registered customer profiles (for multi-account trial login)
+  customers: [
+    {
+      id: 'user_sari',
+      name: 'Ibu Sari Rahayu',
+      email: 'sari.rahayu@bekalgo.id',
+      phone: '0812-3456-7890',
+      childName: 'Kenzo (Kelas 3B)',
+      defaultSchoolId: 'SCH01',
+      walletBalance: 135000
+    },
+    {
+      id: 'user_ahmad',
+      name: 'Bpk. Ahmad Fauzi',
+      email: 'ahmad.fauzi@bekalgo.id',
+      phone: '0813-9988-7711',
+      childName: 'Nadia (Kelas 5A)',
+      defaultSchoolId: 'SCH01',
+      walletBalance: 185000
+    }
+  ],
   
   // Active merchant context (for Merchant dashboard)
   activeMerchantId: 'T01',
@@ -462,7 +485,11 @@ class BekalGoStore {
     try {
       const data = localStorage.getItem(STORAGE_KEY);
       if (data) {
-        return JSON.parse(data);
+        const parsed = JSON.parse(data);
+        if (!parsed.customers) {
+          parsed.customers = JSON.parse(JSON.stringify(DEFAULT_STATE.customers));
+        }
+        return parsed;
       }
     } catch (e) {
       console.warn('Error loading state from localStorage:', e);
@@ -518,6 +545,37 @@ class BekalGoStore {
     });
   }
 
+  syncAuthenticatedUser(session) {
+    if (!session) return;
+    this.updateState(s => {
+      s.currentUser.role = session.role;
+      s.currentUser.email = session.email;
+
+      if (session.role === 'customer') {
+        const customerProfile = (s.customers || []).find(c => c.id === session.userId)
+          || (s.customers || [])[0];
+        if (customerProfile) {
+          s.currentUser.id = customerProfile.id;
+          s.currentUser.name = customerProfile.name;
+          s.currentUser.email = customerProfile.email;
+          s.currentUser.phone = customerProfile.phone;
+          s.currentUser.childName = customerProfile.childName;
+          s.currentUser.defaultSchoolId = customerProfile.defaultSchoolId;
+          s.currentUser.walletBalance = customerProfile.walletBalance;
+        }
+      } else if (session.role === 'merchant') {
+        s.currentUser.id = session.userId;
+        s.currentUser.name = session.name;
+        if (session.merchantId) {
+          s.activeMerchantId = session.merchantId;
+        }
+      } else if (session.role === 'admin') {
+        s.currentUser.id = session.userId;
+        s.currentUser.name = session.name;
+      }
+    });
+  }
+
   setActiveMerchant(merchantId) {
     this.updateState(s => {
       s.activeMerchantId = merchantId;
@@ -527,6 +585,10 @@ class BekalGoStore {
   topupWallet(amount, method = 'QRIS') {
     this.updateState(s => {
       s.currentUser.walletBalance += amount;
+      const activeCustomer = (s.customers || []).find(c => c.id === s.currentUser.id);
+      if (activeCustomer) {
+        activeCustomer.walletBalance = s.currentUser.walletBalance;
+      }
       s.walletHistory.unshift({
         id: 'WAL-' + Date.now(),
         type: 'TOPUP',
@@ -548,6 +610,10 @@ class BekalGoStore {
     this.updateState(s => {
       // Deduct wallet
       s.currentUser.walletBalance -= orderData.totalPayment;
+      const activeCustomer = (s.customers || []).find(c => c.id === s.currentUser.id);
+      if (activeCustomer) {
+        activeCustomer.walletBalance = s.currentUser.walletBalance;
+      }
       
       // Add wallet history
       s.walletHistory.unshift({
