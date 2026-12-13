@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bekal Go - Layanan Pre-Order H-1 & Pick-Up Drop & Go Bekal Sekolah</title>
+  <title>Bekal Go - Layanan Pre-Order H-1 &amp; Pick-Up Drop &amp; Go Bekal Sekolah</title>
   <meta name="description" content="Platform agregator pemesanan bekal pagi H-1 untuk orang tua siswa Sidoarjo dengan sistem Drop & Go (Drive-Thru Darurat) bermitra dengan UMKM sarapan.">
   <link rel="icon" type="image/jpeg" href="assets/logo.jpg">
 
@@ -12,90 +12,191 @@
   <link rel="stylesheet" href="css/customer.css">
   <link rel="stylesheet" href="css/merchant.css">
   <link rel="stylesheet" href="css/admin.css">
+  <link rel="stylesheet" href="css/auth.css">
 </head>
 <body>
 
-  <!-- Simulation Status Bar (System Clock & Cut-off Live Testing) -->
-  <aside class="sim-ribbon" aria-label="Simulasi Waktu Sistem">
-    <div class="sim-ribbon-content">
-      <span style="font-weight: 700; color: #94A3B8;">⏰ WAKTU SISTEM BEKAL GO:</span>
-      <div id="sim-cutoff-badge" class="sim-badge active-open">
-        <span class="pulse-dot"></span> 19:45 WIB (SEBELUM CUT-OFF - PRE-ORDER H-1 TERBUKA)
+  <!-- =========================================================
+       1. UNAUTHENTICATED GATEWAY (Pilih Portal Login Terpisah)
+       ========================================================= -->
+  <section id="auth-gateway" class="gateway-section" style="display: none;" aria-label="Gerbang Login Bekal Go">
+    <div class="gateway-hero">
+      <div class="gateway-brand-pill">
+        <img src="assets/logo.jpg" alt="Bekal Go Logo">
+        <span>Bekal Go &bull; Pre-Order Pagi H-1 &amp; Drop &amp; Go Sidoarjo</span>
+      </div>
+      <h1>Pilih Portal Login Sesuai Peran Anda</h1>
+      <p>
+        Demi keamanan saldo BekalWallet, privasi dapur mitra UMKM, dan kendali sistem cut-off 21.00 WIB,
+        setiap peran kini memiliki halaman login terpisah.
+      </p>
+    </div>
+
+    <div class="gateway-cards-grid">
+      <!-- Card 1: Pelanggan -->
+      <article class="portal-card portal-customer">
+        <div>
+          <div class="portal-icon-box">👨‍👩‍👧</div>
+          <h2>Pelanggan (Orang Tua)</h2>
+          <p>
+            Pesan sarapan anak H-1 sebelum jam 21.00 WIB, kelola saldo BekalWallet, aktifkan langganan 5 hari, dan ambil tiket QR Drop &amp; Go.
+          </p>
+          <div class="portal-demo-preview">
+            <strong>Contoh Email Percobaan:</strong>
+            <div>📧 <code>sari.rahayu@bekalgo.id</code></div>
+            <div>🔑 Sandi: <code>password123</code></div>
+          </div>
+        </div>
+        <a href="login-pelanggan.html" class="btn-portal-link">
+          Buka Login Pelanggan &rarr;
+        </a>
+      </article>
+
+      <!-- Card 2: Mitra Tenant -->
+      <article class="portal-card portal-merchant">
+        <div>
+          <div class="portal-icon-box">🍳</div>
+          <h2>Mitra Tenant (UMKM)</h2>
+          <p>
+            Lihat rekapitulasi porsi dapur H-1 per slot pagi, pindai QR tiket pelanggan di loket Drop &amp; Go, dan ajukan pencairan saldo omzet.
+          </p>
+          <div class="portal-demo-preview">
+            <strong>Contoh Email Percobaan:</strong>
+            <div>📧 <code>dapur.bunanik@mitra.bekalgo.id</code></div>
+            <div>🔑 Sandi: <code>mitra123</code></div>
+          </div>
+        </div>
+        <a href="login-mitra.html" class="btn-portal-link">
+          Buka Login Mitra Tenant &rarr;
+        </a>
+      </article>
+
+      <!-- Card 3: Platform Admin -->
+      <article class="portal-card portal-admin">
+        <div>
+          <div class="portal-icon-box">🛡️</div>
+          <h2>Platform Admin</h2>
+          <p>
+            Pusat kendali simulasi cut-off 21.00 WIB, koordinasi logistik Bulk School Drop-Off, pemantauan koridor, dan analitik pendapatan agregator.
+          </p>
+          <div class="portal-demo-preview">
+            <strong>Contoh Email Percobaan:</strong>
+            <div>📧 <code>admin.sidoarjo@platform.bekalgo.id</code></div>
+            <div>🔑 Sandi: <code>admin123</code></div>
+          </div>
+        </div>
+        <a href="login-admin.html" class="btn-portal-link">
+          Buka Login Platform Admin &rarr;
+        </a>
+      </article>
+    </div>
+
+    <!-- Complete Reference Table of Trial Accounts -->
+    <div class="gateway-trial-summary">
+      <h3>🧪 Daftar Lengkap Email Percobaan (Demo Testing)</h3>
+      <p>Gunakan akun percobaan di bawah ini pada halaman login masing-masing peran untuk menguji seluruh alur aplikasi.</p>
+      <div class="trial-table-wrap">
+        <table class="trial-summary-table">
+          <thead>
+            <tr>
+              <th>Peran / Portal</th>
+              <th>Nama Akun</th>
+              <th>Email Percobaan</th>
+              <th>Kata Sandi</th>
+              <th>Halaman Login</th>
+            </tr>
+          </thead>
+          <tbody id="gateway-trial-tbody">
+            <!-- Populated dynamically by js/app.js -->
+          </tbody>
+        </table>
       </div>
     </div>
-    <div class="sim-controls">
-      <span style="color: #94A3B8; font-size: 0.75rem;">Uji Alur Cut-Off 21.00:</span>
-      <button class="btn-sim" onclick="window.app.quickToggleCutoff()">
-        ⚡ Toggle Simulasi Sebelum / Sesudah 21.00
-      </button>
-    </div>
-  </aside>
+  </section>
 
-  <!-- Navigation Bar with Unified Role Switcher -->
-  <header class="navbar">
-    <div class="nav-container">
+  <!-- =========================================================
+       2. AUTHENTICATED APPLICATION SHELL (Role-Locked View)
+       ========================================================= -->
+  <div id="app-shell" style="display: none; flex-direction: column; min-height: 100vh;">
+
+    <!-- Simulation Status Bar (System Clock & Cut-off Live Testing) -->
+    <aside class="sim-ribbon" aria-label="Simulasi Waktu Sistem">
+      <div class="sim-ribbon-content">
+        <span style="font-weight: 700; color: #94A3B8;">⏰ WAKTU SISTEM BEKAL GO:</span>
+        <div id="sim-cutoff-badge" class="sim-badge active-open">
+          <span class="pulse-dot"></span> 19:45 WIB (SEBELUM CUT-OFF - PRE-ORDER H-1 TERBUKA)
+        </div>
+      </div>
+      <div class="sim-controls">
+        <span style="color: #94A3B8; font-size: 0.75rem;">Uji Alur Cut-Off 21.00:</span>
+        <button class="btn-sim" onclick="window.app.quickToggleCutoff()">
+          ⚡ Toggle Simulasi Sebelum / Sesudah 21.00
+        </button>
+      </div>
+    </aside>
+
+    <!-- Navigation Bar (Role-Locked Authenticated Session) -->
+    <header class="navbar">
+      <div class="nav-container">
+        
+        <!-- Brand Logo & Identity -->
+        <div class="brand" onclick="window.app.refreshActiveView()">
+          <img src="assets/logo.jpg" alt="Bekal Go Logo" class="brand-logo">
+          <div class="brand-text">
+            <h1>
+              Bekal Go
+              <span class="brand-badge">Drop &amp; Go</span>
+            </h1>
+            <p>Pre-Order Pagi H-1 &bull; Bebas Antre &amp; Macet</p>
+          </div>
+        </div>
+
+        <!-- Authenticated Portal Badge -->
+        <div id="auth-portal-badge" class="auth-session-pill">
+          <!-- Filled dynamically by js/app.js -->
+        </div>
+
+        <!-- User Profile, Wallet Chip & Logout Controls -->
+        <div class="user-quick-profile">
+          <div id="header-wallet-chip" class="wallet-chip" onclick="window.customerCtrl.openTopupModal()">
+            <span>💳 BekalWallet: <strong>Rp135.000</strong></span>
+            <span class="topup-plus">+</span>
+          </div>
+          <div id="header-role-indicator" class="role-indicator-badge">
+            👨‍👩‍👧 <span>Ibu Sari</span>
+          </div>
+          <button type="button" class="btn-switch-portal" onclick="window.app.logoutToGateway()" title="Kembali ke Gerbang Pilihan Login">
+            ⇄ Ganti Portal
+          </button>
+          <button type="button" class="btn-logout" onclick="window.app.logoutToRoleLogin()" title="Keluar dari sesi saat ini">
+            ⎋ Keluar
+          </button>
+        </div>
+
+      </div>
+    </header>
+
+    <!-- Main View Area (Separated Post-Login Displays) -->
+    <main class="app-container">
       
-      <!-- Brand Logo & Identity -->
-      <div class="brand" onclick="window.app.switchRole('customer')">
-        <img src="assets/logo.jpg" alt="Bekal Go Logo" class="brand-logo">
-        <div class="brand-text">
-          <h1>
-            Bekal Go
-            <span class="brand-badge">Drop &amp; Go</span>
-          </h1>
-          <p>Pre-Order Pagi H-1 &bull; Bebas Antre &amp; Macet</p>
-        </div>
-      </div>
+      <!-- 1. Customer View (Orang Tua Siswa) -->
+      <section id="customer-view" class="role-view" aria-label="Portal Pelanggan Orang Tua">
+        <!-- Dynamically rendered by js/customer.js -->
+      </section>
 
-      <!-- User's Explicit Directive: Dedicated Role Switcher -->
-      <nav class="role-nav-switch" aria-label="Pilih Tampilan Role">
-        <button class="role-tab-btn active role-customer" data-role="customer" onclick="window.app.switchRole('customer')">
-          <span>👨‍👩‍👧</span>
-          <span>Pelanggan (Orang Tua)</span>
-        </button>
-        <button class="role-tab-btn role-merchant" data-role="merchant" onclick="window.app.switchRole('merchant')">
-          <span>🍳</span>
-          <span>Mitra Tenant (UMKM)</span>
-        </button>
-        <button class="role-tab-btn role-admin" data-role="admin" onclick="window.app.switchRole('admin')">
-          <span>🛡️</span>
-          <span>Platform Admin</span>
-        </button>
-      </nav>
+      <!-- 2. Merchant View (Mitra Tenant UMKM Sarapan) -->
+      <section id="merchant-view" class="role-view" aria-label="Dashboard Mitra Tenant">
+        <!-- Dynamically rendered by js/merchant.js -->
+      </section>
 
-      <!-- User Profile & BekalWallet Chip -->
-      <div class="user-quick-profile">
-        <div id="header-wallet-chip" class="wallet-chip" onclick="window.customerCtrl.openTopupModal()">
-          <span>💳 BekalWallet: <strong>Rp135.000</strong></span>
-          <span class="topup-plus">+</span>
-        </div>
-        <div id="header-role-indicator" class="role-indicator-badge">
-          👨‍👩‍👧 <span>Ibu Sari</span>
-        </div>
-      </div>
+      <!-- 3. Admin View (Platform Operator & Logistics) -->
+      <section id="admin-view" class="role-view" aria-label="Pusat Kendali Admin Platform">
+        <!-- Dynamically rendered by js/admin.js -->
+      </section>
 
-    </div>
-  </header>
+    </main>
 
-  <!-- Main View Area (Separated Post-Login Displays) -->
-  <main class="app-container">
-    
-    <!-- 1. Customer View (Orang Tua Siswa) -->
-    <section id="customer-view" class="role-view active" aria-label="Portal Pelanggan Orang Tua">
-      <!-- Dynamically rendered by js/customer.js -->
-    </section>
-
-    <!-- 2. Merchant View (Mitra Tenant UMKM Sarapan) -->
-    <section id="merchant-view" class="role-view" aria-label="Dashboard Mitra Tenant">
-      <!-- Dynamically rendered by js/merchant.js -->
-    </section>
-
-    <!-- 3. Admin View (Platform Operator & Logistics) -->
-    <section id="admin-view" class="role-view" aria-label="Pusat Kendali Admin Platform">
-      <!-- Dynamically rendered by js/admin.js -->
-    </section>
-
-  </main>
+  </div>
 
   <!-- Modal: Top Up BekalWallet (Mitigasi Biaya Payment Gateway - Blueprint 3.A & 5) -->
   <div id="topup-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="topup-title">
@@ -228,6 +329,7 @@
   <script src="libs/qrcode.min.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/state.js"></script>
+  <script src="js/auth.js"></script>
   <script src="js/customer.js"></script>
   <script src="js/merchant.js"></script>
   <script src="js/admin.js"></script>

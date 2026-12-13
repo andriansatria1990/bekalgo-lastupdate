@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login Platform Admin - Bekal Go</title>
+  <meta name="description" content="Halaman login khusus Platform Admin Bekal Go untuk Master Control Cut-Off H-1, manajemen rute koridor, dan analitik GMV.">
+  <link rel="icon" type="image/jpeg" href="assets/logo.jpg">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/auth.css">
+</head>
+<body class="auth-page auth-theme-admin">
+
+  <header class="auth-topbar">
+    <a href="index.html" class="auth-topbar-brand">
+      <img src="assets/logo.jpg" alt="Bekal Go Logo">
+      <div>
+        <strong>Bekal Go</strong>
+        <div style="font-size: 0.72rem; color: var(--text-muted);">Portal Masuk Platform Admin &amp; Operator</div>
+      </div>
+    </a>
+
+    <nav class="auth-topbar-links" aria-label="Navigasi Portal Login">
+      <a href="index.html" class="auth-switch-pill">🏠 Gerbang Portal</a>
+      <a href="login-pelanggan.html" class="auth-switch-pill">👨‍👩‍👧 Pelanggan</a>
+      <a href="login-mitra.html" class="auth-switch-pill">🍳 Mitra Tenant</a>
+      <a href="login-admin.html" class="auth-switch-pill active">🛡️ Platform Admin</a>
+    </nav>
+  </header>
+
+  <div id="active-session-banner" class="active-session-banner"></div>
+
+  <main class="auth-shell">
+    <!-- Left Showcase -->
+    <section class="auth-hero-panel">
+      <div class="auth-role-chip">🛡️ PORTAL PLATFORM ADMIN BEKAL GO</div>
+      <h1>Pusat Kendali Agregasi &amp; Logistik Koridor</h1>
+      <p>
+        Akses terbatas untuk operator platform Bekal Go dalam mengatur simulasi cut-off 21.00 WIB, memantau distribusi Bulk School Drop-Off, dan mengaudit pendapatan agregator.
+      </p>
+
+      <ul class="auth-feature-list">
+        <li>
+          <span class="auth-feature-icon">⚡</span>
+          <div>
+            <strong>Master Control Cut-Off H-1 (21.00 WIB)</strong><br>
+            Ubah status buka/tutup pemesanan secara terpusat untuk seluruh sekolah &amp; mitra.
+          </div>
+        </li>
+        <li>
+          <span class="auth-feature-icon">🚌</span>
+          <div>
+            <strong>Koordinasi Bulk School &amp; Koridor Sidoarjo</strong><br>
+            Pantau manifes pengiriman massal ke pos lobi sekolah serta status 3 koridor rute.
+          </div>
+        </li>
+        <li>
+          <span class="auth-feature-icon">📊</span>
+          <div>
+            <strong>Analitik GMV, Komisi 3% &amp; Audit Log</strong><br>
+            Pantau pendapatan service fee, komisi mitra, serta jejak aktivitas sistem.
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Right Form & Trial Credentials -->
+    <section class="auth-card">
+      <div class="auth-card-header">
+        <h2>Masuk Portal Platform Admin</h2>
+        <p>Otentikasi operator diperlukan untuk mengakses kendali penuh platform Bekal Go.</p>
+      </div>
+
+      <div id="login-error" class="auth-error-box" role="alert"></div>
+
+      <form id="login-form" class="auth-form" novalidate>
+        <div class="auth-field">
+          <label for="login-email">Email Operator / Admin</label>
+          <input type="email" id="login-email" class="auth-input" placeholder="contoh: admin.sidoarjo@platform.bekalgo.id" required autocomplete="email">
+        </div>
+
+        <div class="auth-field">
+          <label for="login-password">Kata Sandi Admin</label>
+          <div class="auth-input-wrap">
+            <input type="password" id="login-password" class="auth-input" placeholder="Masukkan kata sandi admin" required autocomplete="current-password" style="padding-right: 110px;">
+            <button type="button" id="toggle-password-btn" class="btn-toggle-pass">👁️ Lihat</button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-auth-submit">
+          Masuk ke Pusat Kendali Admin &rarr;
+        </button>
+      </form>
+
+      <div class="trial-box">
+        <div class="trial-box-header">
+          <h3>🧪 Email Percobaan Platform Admin</h3>
+          <span>Role: Admin</span>
+        </div>
+        <div id="trial-accounts-list" class="trial-accounts-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/state.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      window.bekalAuth.initLoginPage('admin');
+    });
+  </script>
+</body>
+</html>

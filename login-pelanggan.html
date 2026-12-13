@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login Pelanggan (Orang Tua) - Bekal Go</title>
+  <meta name="description" content="Halaman login khusus Pelanggan & Orang Tua Siswa Bekal Go untuk Pre-Order Bekal Pagi H-1 dan Drop & Go.">
+  <link rel="icon" type="image/jpeg" href="assets/logo.jpg">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/auth.css">
+</head>
+<body class="auth-page auth-theme-customer">
+
+  <header class="auth-topbar">
+    <a href="index.html" class="auth-topbar-brand">
+      <img src="assets/logo.jpg" alt="Bekal Go Logo">
+      <div>
+        <strong>Bekal Go</strong>
+        <div style="font-size: 0.72rem; color: var(--text-muted);">Portal Masuk Pelanggan &amp; Orang Tua</div>
+      </div>
+    </a>
+
+    <nav class="auth-topbar-links" aria-label="Navigasi Portal Login">
+      <a href="index.html" class="auth-switch-pill">🏠 Gerbang Portal</a>
+      <a href="login-pelanggan.html" class="auth-switch-pill active">👨‍👩‍👧 Pelanggan</a>
+      <a href="login-mitra.html" class="auth-switch-pill">🍳 Mitra Tenant</a>
+      <a href="login-admin.html" class="auth-switch-pill">🛡️ Platform Admin</a>
+    </nav>
+  </header>
+
+  <div id="active-session-banner" class="active-session-banner"></div>
+
+  <main class="auth-shell">
+    <!-- Left Showcase -->
+    <section class="auth-hero-panel">
+      <div class="auth-role-chip">👨‍👩‍👧 PORTAL PELANGGAN / ORANG TUA SISWA</div>
+      <h1>Pesan Bekal Sehat H-1 Tanpa Antre Pagi</h1>
+      <p>
+        Masuk ke akun orang tua untuk memilih menu sarapan UMKM Sidoarjo, membayar bebas MDR lewat BekalWallet, dan mengambil bekal via Drive-Thru Drop &amp; Go.
+      </p>
+
+      <ul class="auth-feature-list">
+        <li>
+          <span class="auth-feature-icon">⏰</span>
+          <div>
+            <strong>Pre-Order Terjadwal sebelum 21.00 WIB</strong><br>
+            Menu dimasak segar sebelum fajar sesuai slot jam berangkat anak.
+          </div>
+        </li>
+        <li>
+          <span class="auth-feature-icon">💳</span>
+          <div>
+            <strong>Dompet Internal BekalWallet</strong><br>
+            Top up cepat QRIS / VA dengan riwayat mutasi &amp; paket langganan mingguan hemat 10%.
+          </div>
+        </li>
+        <li>
+          <span class="auth-feature-icon">🚗</span>
+          <div>
+            <strong>Tiket QR Drop &amp; Go atau Bulk Sekolah</strong><br>
+            Serah terima kurang dari 30 detik di koridor rute sekolah anak Anda.
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Right Form & Trial Credentials -->
+    <section class="auth-card">
+      <div class="auth-card-header">
+        <h2>Masuk Portal Pelanggan</h2>
+        <p>Gunakan email orang tua yang terdaftar untuk mengakses katalog &amp; tiket QR.</p>
+      </div>
+
+      <div id="login-error" class="auth-error-box" role="alert"></div>
+
+      <form id="login-form" class="auth-form" novalidate>
+        <div class="auth-field">
+          <label for="login-email">Email Pelanggan</label>
+          <input type="email" id="login-email" class="auth-input" placeholder="contoh: sari.rahayu@bekalgo.id" required autocomplete="email">
+        </div>
+
+        <div class="auth-field">
+          <label for="login-password">Kata Sandi</label>
+          <div class="auth-input-wrap">
+            <input type="password" id="login-password" class="auth-input" placeholder="Masukkan kata sandi" required autocomplete="current-password" style="padding-right: 110px;">
+            <button type="button" id="toggle-password-btn" class="btn-toggle-pass">👁️ Lihat</button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-auth-submit">
+          Masuk ke Portal Pelanggan &rarr;
+        </button>
+      </form>
+
+      <div class="trial-box">
+        <div class="trial-box-header">
+          <h3>🧪 Email Percobaan Pelanggan</h3>
+          <span>Role: Customer</span>
+        </div>
+        <div id="trial-accounts-list" class="trial-accounts-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/state.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      window.bekalAuth.initLoginPage('customer');
+    });
+  </script>
+</body>
+</html>

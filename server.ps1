@@ -1,5 +1,5 @@
 $port = 8080
-$path = "C:\Users\SATRIA ADNRIAN\.gemini\antigravity-ide\scratch\bekalgo"
+$path = $PSScriptRoot
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$port/")
 $listener.Start()
