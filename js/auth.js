@@ -112,9 +112,20 @@ const ROLE_META = {
 };
 
 class BekalGoAuth {
+  getMerchantAccountsMerged() {
+    const baseMerchants = TRIAL_ACCOUNTS.merchant || [];
+    const dynamicMerchants = (window.bekalStore && window.bekalStore.getState().onboardedMerchantAccounts) || [];
+    return [...baseMerchants, ...dynamicMerchants];
+  }
+
   getTrialAccounts(role) {
+    if (role === 'merchant') return this.getMerchantAccountsMerged();
     if (role) return TRIAL_ACCOUNTS[role] || [];
-    return TRIAL_ACCOUNTS;
+    return {
+      customer: TRIAL_ACCOUNTS.customer,
+      merchant: this.getMerchantAccountsMerged(),
+      admin: TRIAL_ACCOUNTS.admin
+    };
   }
 
   getRoleMeta(role) {
@@ -135,8 +146,9 @@ class BekalGoAuth {
 
   findAccountByEmail(email) {
     const normalized = (email || '').trim().toLowerCase();
-    for (const roleKey of Object.keys(TRIAL_ACCOUNTS)) {
-      const match = TRIAL_ACCOUNTS[roleKey].find(acc => acc.email.toLowerCase() === normalized);
+    const merged = this.getTrialAccounts();
+    for (const roleKey of Object.keys(merged)) {
+      const match = merged[roleKey].find(acc => acc.email.toLowerCase() === normalized);
       if (match) return match;
     }
     return null;

@@ -508,6 +508,9 @@ const DEFAULT_STATE = {
     }
   ],
 
+  // Dynamically onboarded merchant login accounts (created via Platform Admin)
+  onboardedMerchantAccounts: [],
+
   // Activity Logs for Platform Audit
   systemLogs: [
     { id: 'LOG-01', time: '10:15 WIB', role: 'CUSTOMER', message: 'Ibu Sari membuat Pre-Order H-1 (BKL-20261027-001) - 2 Tenant Multi-Cart' },
@@ -534,6 +537,9 @@ class BekalGoStore {
         }
         if (!parsed.crmNotifications) {
           parsed.crmNotifications = JSON.parse(JSON.stringify(DEFAULT_STATE.crmNotifications));
+        }
+        if (!parsed.onboardedMerchantAccounts) {
+          parsed.onboardedMerchantAccounts = [];
         }
         if (Array.isArray(parsed.tenants)) {
           parsed.tenants.forEach(t => {
@@ -873,6 +879,130 @@ class BekalGoStore {
       const n = (s.crmNotifications || []).find(item => item.id === notifId);
       if (n) n.read = true;
     });
+  }
+
+  onboardNewTenant(payload) {
+    const cleanEmail = (payload.email || '').trim().toLowerCase();
+    const cleanName = (payload.name || '').trim();
+    const cleanOwner = (payload.owner || '').trim();
+
+    if (!cleanName || !cleanOwner || !cleanEmail || !payload.password) {
+      return { ok: false, error: 'Nama gerai, pemilik, email login, dan kata sandi wajib diisi.' };
+    }
+
+    // Check duplicate email against auth & existing onboarded accounts
+    if (window.bekalAuth && window.bekalAuth.findAccountByEmail(cleanEmail)) {
+      return { ok: false, error: `Email ${cleanEmail} sudah terdaftar. Gunakan email lain.` };
+    }
+
+    let createdTenant = null;
+    let createdMenu = null;
+    let createdAccount = null;
+
+    this.updateState(s => {
+      if (!s.onboardedMerchantAccounts) s.onboardedMerchantAccounts = [];
+      if (!s.crmNotifications) s.crmNotifications = [];
+
+      // Generate next Tenant ID (T05, T06, ...)
+      const maxTNum = s.tenants.reduce((max, t) => {
+        const m = /^T(\d+)$/.exec(t.id);
+        return m ? Math.max(max, parseInt(m[1], 10)) : max;
+      }, 4);
+      const nextTenantId = 'T' + String(maxTNum + 1).padStart(2, '0');
+
+      // Generate next Menu ID (M08, M09, ...)
+      const maxMNum = s.menus.reduce((max, mItem) => {
+        const m = /^M(\d+)$/.exec(mItem.id);
+        return m ? Math.max(max, parseInt(m[1], 10)) : max;
+      }, 7);
+      const nextMenuId = 'M' + String(maxMNum + 1).padStart(2, '0');
+
+      const routeObj = (s.routes || []).find(r => r.id === payload.routeId) || s.routes[0];
+      const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+
+      createdTenant = {
+        id: nextTenantId,
+        name: cleanName,
+        owner: cleanOwner,
+        phone: (payload.phone || '0812-0000-0000').trim(),
+        loginEmail: cleanEmail,
+        rating: 5.0,
+        reviewCount: 0,
+        routeId: routeObj ? routeObj.id : 'ROUTE_A',
+        dropPointName: (payload.dropPointName || 'Booth Drop & Go Mitra Baru').trim(),
+        specialty: (payload.specialty || 'Sarapan Sehat Pagi H-1').trim(),
+        bankInfo: (payload.bankInfo || 'BCA 000-000-0000 a/n ' + cleanOwner).trim(),
+        balancePending: 0,
+        balanceSettled: 0,
+        monthlyGmv: 0,
+        monthlyTxCount: 0,
+        firstTxVoucherClaimed: false,
+        isNewlyOnboarded: true,
+        onboardedAt: new Date().toISOString(),
+        badge: 'Mitra Baru (Onboarded)',
+        prepCapacityDaily: parseInt(payload.prepCapacityDaily, 10) || 40,
+        photo: 'assets/logo.jpg'
+      };
+
+      s.tenants.push(createdTenant);
+
+      // Register initial menu so customers can immediately order from new tenant
+      if (payload.menuName && payload.menuName.trim()) {
+        const menuQuota = parseInt(payload.menuQuota, 10) || 25;
+        createdMenu = {
+          id: nextMenuId,
+          tenantId: nextTenantId,
+          name: payload.menuName.trim(),
+          category: payload.menuCategory || 'Nasi Tradisional',
+          price: parseInt(payload.menuPrice, 10) || 15000,
+          dailyQuota: menuQuota,
+          remainingQuota: menuQuota,
+          desc: (payload.menuDesc || `${payload.menuName.trim()} disiapkan fresh sebelum fajar oleh ${cleanName}.`).trim(),
+          nutrition: {
+            kalori: (payload.menuCalories || '390 kkal').trim(),
+            protein: (payload.menuProtein || '15g').trim()
+          },
+          isHalal: true,
+          isAvailable: true,
+          tag: 'Mitra Baru'
+        };
+        s.menus.push(createdMenu);
+      }
+
+      // Register Merchant login credential
+      createdAccount = {
+        id: 'merchant_' + nextTenantId.toLowerCase(),
+        role: 'merchant',
+        merchantId: nextTenantId,
+        email: cleanEmail,
+        password: (payload.password || 'mitra123').trim(),
+        name: cleanName,
+        subtitle: `${cleanOwner} • ${createdTenant.dropPointName}`,
+        badge: `${routeObj ? routeObj.code : 'KOR'} • Baru`
+      };
+      s.onboardedMerchantAccounts.push(createdAccount);
+
+      // CRM Auto-Welcome Voucher Rp5.000 (0 transactions)
+      s.crmNotifications.unshift({
+        id: 'CRM-ONBOARD-' + Date.now() + '-' + nextTenantId,
+        tenantId: nextTenantId,
+        type: 'FIRST_TX_CASHBACK',
+        title: 'Selamat Bergabung! Voucher Cashback Rp5.000 Aktif',
+        message: `${cleanName} resmi aktif di Bekal Go! Karena belum memiliki transaksi, Anda berhak mendapat Voucher Cashback Rp5.000 (BEKALFIRST5K) pada transaksi pertama.`,
+        time: nowTime,
+        read: false
+      });
+
+      // Add system log
+      s.systemLogs.unshift({
+        id: 'LOG-' + Date.now(),
+        time: nowTime,
+        role: 'ADMIN',
+        message: `Onboarding Tenant Baru: ${cleanName} (${nextTenantId}) di ${createdTenant.routeId} dengan akun login ${cleanEmail}`
+      });
+    });
+
+    return { ok: true, tenant: createdTenant, menu: createdMenu, account: createdAccount };
   }
 
   toggleSimulationCutoff(isPostCutoff) {
