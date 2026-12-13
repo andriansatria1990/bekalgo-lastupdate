@@ -105,6 +105,9 @@ class MerchantController {
           </div>
         </div>
 
+        <!-- Visual Sales Summary Dashboard & XLS Export -->
+        ${window.bekalReports ? window.bekalReports.renderMerchantSalesSection(state, currentTenant) : ''}
+
         <!-- Main Operational Split: Scanner & Kitchen Queue -->
         <div class="merchant-main-grid">
           

@@ -117,6 +117,9 @@ class AdminController {
           </div>
         </div>
 
+        <!-- Visual Sales Summary Dashboard & XLS Export -->
+        ${window.bekalReports ? window.bekalReports.renderAdminSalesSection(state) : ''}
+
         <!-- Split Layout: Bulk School Deliveries & Route Management -->
         <div class="admin-split-layout">
           
