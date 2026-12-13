@@ -43,7 +43,8 @@ class BekalReportsEngine {
   // DATA AGGREGATION: MERCHANT (MITRA TENANT)
   // =========================================================
   computeMerchantSalesData(state, tenant) {
-    const commissionRate = (state.systemSettings.merchantCommissionPercent || 3) / 100;
+    const commissionPct = window.bekalStore.getTenantCommissionPercent(tenant, state);
+    const commissionRate = commissionPct / 100;
     const tenantMenus = state.menus.filter(m => m.tenantId === tenant.id);
     const relevantOrders = state.orders.filter(o =>
       o.status !== 'CANCELLED' && o.items.some(i => i.tenantId === tenant.id)
@@ -145,7 +146,7 @@ class BekalReportsEngine {
 
     return {
       tenant,
-      commissionPercent: state.systemSettings.merchantCommissionPercent || 3,
+      commissionPercent: commissionPct,
       orderCount: relevantOrders.length,
       completedOrders,
       pendingOrders,
@@ -252,15 +253,18 @@ class BekalReportsEngine {
     });
 
     const tenantBreakdown = Object.values(tenantStatsMap).map(t => {
+      const tenantObj = state.tenants.find(item => item.id === t.tenantId);
+      const tCommPct = window.bekalStore.getTenantCommissionPercent(tenantObj || t.tenantId, state);
       t.orderCount = t.orderIds.size;
-      t.commission = Math.round(t.gross * commissionRate);
+      t.commissionPct = tCommPct;
+      t.commission = Math.round(t.gross * (tCommPct / 100));
       t.netMerchant = t.gross - t.commission;
       t.sharePercent = totalFoodGMV > 0 ? Math.round((t.gross / totalFoodGMV) * 100) : 0;
       return t;
     }).sort((a, b) => b.gross - a.gross);
 
     const routeBreakdown = Object.values(routeStatsMap).sort((a, b) => b.gmv - a.gmv);
-    const totalCommission = Math.round(totalFoodGMV * commissionRate);
+    const totalCommission = tenantBreakdown.reduce((sum, t) => sum + t.commission, 0);
     const totalPlatformRevenue = totalServiceFee + totalCommission;
     const totalGMV = totalFoodGMV + totalServiceFee;
 
@@ -641,7 +645,7 @@ class BekalReportsEngine {
                   <th>Transaksi</th>
                   <th>Porsi</th>
                   <th>Omzet Kotor</th>
-                  <th>Komisi Platform (${data.commissionPercent}%)</th>
+                  <th>Komisi Platform</th>
                   <th>Hak Bersih Mitra</th>
                 </tr>
               </thead>
@@ -653,7 +657,7 @@ class BekalReportsEngine {
                     <td>${t.orderCount} order</td>
                     <td>${t.portions} porsi</td>
                     <td>${this.formatRupiah(t.gross)}</td>
-                    <td style="color:#4F46E5; font-weight:700;">${this.formatRupiah(t.commission)}</td>
+                    <td style="color:#4F46E5; font-weight:700;">${this.formatRupiah(t.commission)} <small>(${t.commissionPct}%)</small></td>
                     <td style="color:#059669; font-weight:700;">${this.formatRupiah(t.netMerchant)}</td>
                   </tr>
                 `).join('')}
@@ -822,7 +826,7 @@ class BekalReportsEngine {
             { value: 'Harga Satuan (Rp)', style: 'HeaderStyle' },
             { value: 'Qty Terjual', style: 'HeaderStyle' },
             { value: 'Omzet Kotor (Rp)', style: 'HeaderStyle' },
-            { value: 'Komisi 3% (Rp)', style: 'HeaderStyle' },
+            { value: `Komisi ${data.commissionPercent}% (Rp)`, style: 'HeaderStyle' },
             { value: 'Omzet Bersih (Rp)', style: 'HeaderStyle' }
           ]
         },

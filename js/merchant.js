@@ -47,6 +47,7 @@ class MerchantController {
 
     // Tenant menus
     const tenantMenus = state.menus.filter(m => m.tenantId === currentTenant.id);
+    const activeCommissionPct = window.bekalStore.getTenantCommissionPercent(currentTenant, state);
 
     container.innerHTML = `
       <div class="merchant-layout">
@@ -91,9 +92,9 @@ class MerchantController {
           <div class="stat-card stat-orange">
             <div class="stat-title">Estimasi Omzet Bersih</div>
             <div class="stat-value" style="color: #D97706;">
-              Rp${Math.round(totalGrossTomorrow * 0.97).toLocaleString('id-ID')}
+              Rp${Math.round(totalGrossTomorrow * ((100 - activeCommissionPct) / 100)).toLocaleString('id-ID')}
             </div>
-            <div class="stat-desc">Setelah potongan komisi platform 3% (Bebas Biaya QRIS)</div>
+            <div class="stat-desc">Setelah potongan komisi platform ${activeCommissionPct}% (Bebas Biaya QRIS)</div>
           </div>
 
           <div class="stat-card">
@@ -104,6 +105,9 @@ class MerchantController {
             <div class="stat-desc">Rekening: ${currentTenant.bankInfo}</div>
           </div>
         </div>
+
+        <!-- Tenant CRM & Push Notification Center -->
+        ${window.bekalCrm ? window.bekalCrm.renderMerchantCrmCard(state, currentTenant) : ''}
 
         <!-- Visual Sales Summary Dashboard & XLS Export -->
         ${window.bekalReports ? window.bekalReports.renderMerchantSalesSection(state, currentTenant) : ''}

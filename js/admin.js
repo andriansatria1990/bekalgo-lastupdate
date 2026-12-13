@@ -117,6 +117,9 @@ class AdminController {
           </div>
         </div>
 
+        <!-- Tenant CRM & Loyalty Automation -->
+        ${window.bekalCrm ? window.bekalCrm.renderAdminCrmSection(state) : ''}
+
         <!-- Visual Sales Summary Dashboard & XLS Export -->
         ${window.bekalReports ? window.bekalReports.renderAdminSalesSection(state) : ''}
 

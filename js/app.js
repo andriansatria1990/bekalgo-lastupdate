@@ -97,6 +97,11 @@ class BekalGoApp {
 
     this.refreshActiveView();
     this.updateHeaderProfile();
+    if (role === 'merchant' && window.bekalCrm) {
+      const state = window.bekalStore.getState();
+      const currentTenant = state.tenants.find(t => t.id === state.activeMerchantId) || state.tenants[0];
+      window.bekalCrm.maybeTriggerLoginPush(state, currentTenant);
+    }
     if (window.soundFx) window.soundFx.init();
   }
 

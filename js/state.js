@@ -137,6 +137,9 @@ const DEFAULT_STATE = {
       bankInfo: 'BCA 018-872-9901 a/n Nanik Sulistyowati',
       balancePending: 425000,
       balanceSettled: 3120000,
+      monthlyGmv: 34500000,
+      monthlyTxCount: 186,
+      firstTxVoucherClaimed: true,
       badge: 'Tenant Paling Higienis',
       prepCapacityDaily: 50,
       photo: 'assets/logo.jpg'
@@ -154,6 +157,9 @@ const DEFAULT_STATE = {
       bankInfo: 'Mandiri 141-00-1928374 a/n Dwi Prasetyo',
       balancePending: 280000,
       balanceSettled: 2450000,
+      monthlyGmv: 22400000,
+      monthlyTxCount: 142,
+      firstTxVoucherClaimed: true,
       badge: 'Bahan Organik',
       prepCapacityDaily: 40,
       photo: 'assets/logo.jpg'
@@ -169,9 +175,12 @@ const DEFAULT_STATE = {
       dropPointName: 'Booth Kahuripan Avenue B-3',
       specialty: 'Bubur Ayam Gurih Kuah Kuning & Cakwe Gurih',
       bankInfo: 'BRI 001-928-118239 a/n Muhammad Mamat',
-      balancePending: 195000,
-      balanceSettled: 1680000,
-      badge: 'Cepat & Hangat',
+      balancePending: 0,
+      balanceSettled: 0,
+      monthlyGmv: 0,
+      monthlyTxCount: 0,
+      firstTxVoucherClaimed: false,
+      badge: 'Mitra Baru (0 Transaksi)',
       prepCapacityDaily: 35,
       photo: 'assets/logo.jpg'
     },
@@ -188,6 +197,9 @@ const DEFAULT_STATE = {
       bankInfo: 'BSI 718-293-8472 a/n Anita Wulandari',
       balancePending: 380000,
       balanceSettled: 3950000,
+      monthlyGmv: 51200000,
+      monthlyTxCount: 245,
+      firstTxVoucherClaimed: true,
       badge: 'Rekomendasi Ahli Gizi',
       prepCapacityDaily: 45,
       photo: 'assets/logo.jpg'
@@ -465,6 +477,37 @@ const DEFAULT_STATE = {
     }
   ],
 
+  // Tenant CRM Push Notifications & Incentives
+  crmNotifications: [
+    {
+      id: 'CRM-INIT-T01',
+      tenantId: 'T01',
+      type: 'GMV_30M_CHALLENGE',
+      title: 'Push Notif Target Komisi 2%!',
+      message: 'GMV bulan ini sudah menembus Rp34.500.000 (> Rp30 Juta). Capai total GMV Rp50.000.000 bulan ini untuk mendapat potongan komisi platform menjadi 2%!',
+      time: 'Hari ini, 08:30 WIB',
+      read: false
+    },
+    {
+      id: 'CRM-INIT-T03',
+      tenantId: 'T03',
+      type: 'FIRST_TX_CASHBACK',
+      title: 'Voucher Cashback Rp5.000 Transaksi Pertama!',
+      message: 'Gerai Anda belum bertransaksi bulan ini. Aktifkan transaksi pertama Anda dan dapatkan Voucher Cashback Rp5.000 (Kode: BEKALFIRST5K) langsung ke saldo pencairan!',
+      time: 'Hari ini, 07:00 WIB',
+      read: false
+    },
+    {
+      id: 'CRM-INIT-T04',
+      tenantId: 'T04',
+      type: 'GMV_50M_COMMISSION_2PCT',
+      title: 'Selamat! Potongan Komisi 2% Aktif!',
+      message: 'GMV bulan ini telah mencapai Rp51.200.000 (>= Rp50 Juta). Potongan komisi platform Anda resmi turun dari 3% menjadi 2%!',
+      time: 'Kemarin, 21:05 WIB',
+      read: false
+    }
+  ],
+
   // Activity Logs for Platform Audit
   systemLogs: [
     { id: 'LOG-01', time: '10:15 WIB', role: 'CUSTOMER', message: 'Ibu Sari membuat Pre-Order H-1 (BKL-20261027-001) - 2 Tenant Multi-Cart' },
@@ -488,6 +531,19 @@ class BekalGoStore {
         const parsed = JSON.parse(data);
         if (!parsed.customers) {
           parsed.customers = JSON.parse(JSON.stringify(DEFAULT_STATE.customers));
+        }
+        if (!parsed.crmNotifications) {
+          parsed.crmNotifications = JSON.parse(JSON.stringify(DEFAULT_STATE.crmNotifications));
+        }
+        if (Array.isArray(parsed.tenants)) {
+          parsed.tenants.forEach(t => {
+            const def = DEFAULT_STATE.tenants.find(d => d.id === t.id);
+            if (def) {
+              if (t.monthlyGmv == null) t.monthlyGmv = def.monthlyGmv;
+              if (t.monthlyTxCount == null) t.monthlyTxCount = def.monthlyTxCount;
+              if (t.firstTxVoucherClaimed == null) t.firstTxVoucherClaimed = def.firstTxVoucherClaimed;
+            }
+          });
         }
         return parsed;
       }
@@ -625,12 +681,18 @@ class BekalGoStore {
         status: 'SUCCESS'
       });
 
-      // Update menu quotas
+      // Update menu quotas & evaluate Tenant CRM milestones
+      const tenantOrderTotals = {};
       orderData.items.forEach(item => {
         const menu = s.menus.find(m => m.id === item.menuId);
         if (menu && menu.remainingQuota > 0) {
           menu.remainingQuota = Math.max(0, menu.remainingQuota - item.qty);
         }
+        tenantOrderTotals[item.tenantId] = (tenantOrderTotals[item.tenantId] || 0) + (item.price * item.qty);
+      });
+
+      Object.keys(tenantOrderTotals).forEach(tId => {
+        this._applyTenantCrmProgress(s, tId, tenantOrderTotals[tId], 'PREORDER');
       });
 
       // Add to orders list
@@ -665,7 +727,8 @@ class BekalGoStore {
           .reduce((sum, i) => sum + (i.price * i.qty), 0);
 
         if (tenant && tenantTotal > 0) {
-          const commission = tenantTotal * (s.systemSettings.merchantCommissionPercent / 100);
+          const commissionPct = this.getTenantCommissionPercent(tenant, s);
+          const commission = tenantTotal * (commissionPct / 100);
           const net = tenantTotal - commission;
           tenant.balancePending = Math.max(0, tenant.balancePending - net);
           tenant.balanceSettled += net;
@@ -681,6 +744,135 @@ class BekalGoStore {
     });
 
     return matchedOrder;
+  }
+
+  getTenantCommissionPercent(tenantOrId, stateRef = null) {
+    const s = stateRef || this.state;
+    const tenant = typeof tenantOrId === 'string'
+      ? (s.tenants || []).find(t => t.id === tenantOrId)
+      : tenantOrId;
+    if (tenant && (tenant.monthlyGmv || 0) >= 50000000) {
+      return 2;
+    }
+    return (s.systemSettings && s.systemSettings.merchantCommissionPercent) || 3;
+  }
+
+  _applyTenantCrmProgress(s, tenantId, gmvDelta, sourceLabel = 'ORDER') {
+    const tenant = (s.tenants || []).find(t => t.id === tenantId);
+    if (!tenant) return null;
+
+    if (!s.crmNotifications) s.crmNotifications = [];
+    const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+    const prevGmv = tenant.monthlyGmv || 0;
+    const prevTx = tenant.monthlyTxCount || 0;
+    const events = [];
+
+    // Rule 1: Tenant with 0 prior transactions gets Rp5.000 cashback voucher on 1st transaction
+    if (prevTx === 0 && !tenant.firstTxVoucherClaimed) {
+      tenant.firstTxVoucherClaimed = true;
+      tenant.balanceSettled = (tenant.balanceSettled || 0) + 5000;
+      const notif = {
+        id: 'CRM-' + Date.now() + '-' + tenantId + '-VOUCHER',
+        tenantId,
+        type: 'FIRST_TX_CASHBACK_CLAIMED',
+        title: 'Cashback Transaksi Pertama Rp5.000 Cair!',
+        message: `Selamat ${tenant.name}! Voucher Cashback Rp5.000 (BEKALFIRST5K) untuk transaksi pertama telah dikreditkan ke saldo pencairan Anda.`,
+        time: nowTime,
+        read: false
+      };
+      s.crmNotifications.unshift(notif);
+      s.systemLogs.unshift({
+        id: 'LOG-' + Date.now() + '-CRM1',
+        time: nowTime,
+        role: 'ADMIN',
+        message: `CRM Auto-Reward: ${tenant.name} menerima Voucher Cashback Rp5.000 pada transaksi pertama.`
+      });
+      events.push(notif);
+    }
+
+    tenant.monthlyTxCount = prevTx + 1;
+    tenant.monthlyGmv = prevGmv + (gmvDelta || 0);
+
+    // Rule 2: GMV crosses > 30.000.000 -> Push Notif target 50.000.000 for 2% commission
+    if (prevGmv <= 30000000 && tenant.monthlyGmv > 30000000 && tenant.monthlyGmv < 50000000) {
+      const notif = {
+        id: 'CRM-' + Date.now() + '-' + tenantId + '-30M',
+        tenantId,
+        type: 'GMV_30M_CHALLENGE',
+        title: 'Push Notif: Target Komisi 2% Terbuka!',
+        message: `Selamat! GMV ${tenant.name} bulan ini menembus Rp${tenant.monthlyGmv.toLocaleString('id-ID')} (> Rp30 Juta). Capai GMV total Rp50.000.000 dalam sebulan untuk potongan komisi platform menjadi 2%!`,
+        time: nowTime,
+        read: false
+      };
+      s.crmNotifications.unshift(notif);
+      s.systemLogs.unshift({
+        id: 'LOG-' + Date.now() + '-CRM2',
+        time: nowTime,
+        role: 'ADMIN',
+        message: `CRM Push Notif: ${tenant.name} melewati GMV Rp30 Juta (tawaran komisi 2% di Rp50 Juta).`
+      });
+      events.push(notif);
+    }
+
+    // Rule 3: GMV reaches >= 50.000.000 -> Commission automatically becomes 2%
+    if (prevGmv < 50000000 && tenant.monthlyGmv >= 50000000) {
+      const notif = {
+        id: 'CRM-' + Date.now() + '-' + tenantId + '-50M',
+        tenantId,
+        type: 'GMV_50M_COMMISSION_2PCT',
+        title: 'Target 50 Juta Tercapai! Komisi Turun Jadi 2%',
+        message: `Luar biasa! GMV ${tenant.name} mencapai Rp${tenant.monthlyGmv.toLocaleString('id-ID')}. Potongan komisi platform resmi turun dari 3% menjadi 2%!`,
+        time: nowTime,
+        read: false
+      };
+      s.crmNotifications.unshift(notif);
+      s.systemLogs.unshift({
+        id: 'LOG-' + Date.now() + '-CRM3',
+        time: nowTime,
+        role: 'ADMIN',
+        message: `CRM Tier Upgrade: ${tenant.name} mencapai GMV Rp50 Juta! Komisi platform turun menjadi 2%.`
+      });
+      events.push(notif);
+    }
+
+    return events;
+  }
+
+  simulateTenantCrmProgress(tenantId, gmvDelta) {
+    let generatedEvents = [];
+    this.updateState(s => {
+      generatedEvents = this._applyTenantCrmProgress(s, tenantId, gmvDelta, 'SIMULATION') || [];
+    });
+    return generatedEvents;
+  }
+
+  pushTenantCrmNotification(tenantId, customNotif) {
+    this.updateState(s => {
+      if (!s.crmNotifications) s.crmNotifications = [];
+      const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+      s.crmNotifications.unshift({
+        id: 'CRM-' + Date.now() + '-' + tenantId,
+        tenantId,
+        type: customNotif.type,
+        title: customNotif.title,
+        message: customNotif.message,
+        time: nowTime,
+        read: false
+      });
+      s.systemLogs.unshift({
+        id: 'LOG-' + Date.now(),
+        time: nowTime,
+        role: 'ADMIN',
+        message: `CRM Push Notif dikirim ke ${tenantId}: ${customNotif.title}`
+      });
+    });
+  }
+
+  markTenantCrmRead(notifId) {
+    this.updateState(s => {
+      const n = (s.crmNotifications || []).find(item => item.id === notifId);
+      if (n) n.read = true;
+    });
   }
 
   toggleSimulationCutoff(isPostCutoff) {
