@@ -256,3 +256,143 @@
   color: var(--text-subtle);
   white-space: nowrap;
 }
+
+/* ========================================================
+   Tenant Onboarding Section in Platform Admin
+   ======================================================== */
+.onboarding-card {
+  border-top: 4px solid #4F46E5;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.onboarding-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.onboarding-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.onboard-step-box {
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+}
+
+.onboard-step-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-main);
+  margin-bottom: 12px;
+}
+
+.onboard-step-title span {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #4F46E5;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.onboard-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.onboard-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.onboard-field label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.onboard-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: 0.84rem;
+  background: #FFFFFF;
+  color: var(--text-main);
+}
+
+.onboard-input:focus {
+  outline: none;
+  border-color: #4F46E5;
+  box-shadow: 0 0 0 3px #EEF2FF;
+}
+
+.onboard-checklist {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+}
+
+.onboard-checklist label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.onboarded-list-box {
+  background: #F8FAFC;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+}
+
+.onboarded-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.onboarded-mini-card {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 1024px) {
+  .onboarding-steps-grid {
+    grid-template-columns: 1fr;
+  }
+}
