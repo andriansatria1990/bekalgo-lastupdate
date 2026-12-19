@@ -44,12 +44,13 @@ const DEFAULT_STATE = {
   // Active merchant context (for Merchant dashboard)
   activeMerchantId: 'T01',
 
-  // System Settings & Simulation Time
+  // System Settings & Real-Time Cut-Off
   systemSettings: {
     cutoffHour: 21, // 21:00 WIB
     serviceFee: 1000,
     merchantCommissionPercent: 3, // 3%
-    isSimulatedPostCutoff: false, // If true, forces time to be after 21:00
+    timeMode: 'REALTIME', // 'REALTIME' | 'SIMULATED_PRE' | 'SIMULATED_POST'
+    isSimulatedPostCutoff: false, // Kept synced for backward compatibility
     pickupSlots: [
       { id: 'slot_1', label: '06.00 - 06.15 WIB', desc: 'Cocok untuk masuk jam 06.30' },
       { id: 'slot_2', label: '06.15 - 06.30 WIB', desc: 'Slot terfavorit orang tua' },
@@ -508,8 +509,70 @@ const DEFAULT_STATE = {
     }
   ],
 
-  // Dynamically onboarded merchant login accounts (created via Platform Admin)
+  // Dynamically onboarded customer login accounts (created automatically AFTER Platform Admin verification)
+  onboardedCustomerAccounts: [],
+
+  // Self-registered customer (parent) applications awaiting Platform Admin verification
+  customerApplications: [
+    {
+      id: 'CUST-APP-20261219-001',
+      status: 'PENDING_VERIFICATION', // 'PENDING_VERIFICATION' | 'APPROVED' | 'REJECTED'
+      submittedAt: '2026-12-19T10:30:00.000Z',
+      submittedAtLabel: '19/12/2026 10:30 WIB',
+      reviewedAt: null,
+      reviewedAtLabel: null,
+      reviewedBy: null,
+      reviewNote: '',
+      approvedCustomerId: null,
+      name: 'Ibu Maya Puspita',
+      phone: '0813-2233-4455',
+      childName: 'Raka (Kelas 2A)',
+      defaultSchoolId: 'SCH01',
+      preferredDeliveryMode: 'DROP_AND_GO',
+      allergyNote: 'Tidak pedas, tanpa kacang',
+      email: 'maya.puspita@bekalgo.id',
+      password: 'password123',
+      termsAgreed: true
+    }
+  ],
+
+  // Dynamically onboarded merchant login accounts (created automatically AFTER Platform Admin verification)
   onboardedMerchantAccounts: [],
+
+  // Self-registered tenant applications awaiting Platform Admin verification
+  tenantApplications: [
+    {
+      id: 'APP-20261219-001',
+      status: 'PENDING_VERIFICATION', // 'PENDING_VERIFICATION' | 'APPROVED' | 'REJECTED'
+      submittedAt: '2026-12-19T09:15:00.000Z',
+      submittedAtLabel: '19/12/2026 09:15 WIB',
+      reviewedAt: null,
+      reviewedAtLabel: null,
+      reviewedBy: null,
+      reviewNote: '',
+      approvedTenantId: null,
+      approvedMenuId: null,
+      name: 'Warung Nasi Pecel Bu Tin',
+      owner: 'Ibu Tin Kartini',
+      phone: '0812-5544-3322',
+      prepCapacityDaily: 45,
+      routeId: 'ROUTE_A',
+      dropPointName: 'Booth Drop & Go Taman Pinang B-2',
+      specialty: 'Nasi Pecel Madiun & Ayam Suwir Sehat',
+      email: 'pecel.butin@mitra.bekalgo.id',
+      password: 'mitra123',
+      bankInfo: 'BCA 018-555-7788 a/n Tin Kartini',
+      hygieneDeclared: true,
+      qrScannerReady: true,
+      menuName: 'Nasi Pecel Komplit Ayam Suwir + Telur',
+      menuCategory: 'Nasi Tradisional',
+      menuPrice: 15000,
+      menuQuota: 30,
+      menuCalories: '400 kkal',
+      menuProtein: '16g',
+      menuDesc: 'Nasi pecel bumbu kacang tidak pedas dengan sayur segar, ayam suwir, dan telur rebus ramah anak.'
+    }
+  ],
 
   // Activity Logs for Platform Audit
   systemLogs: [
@@ -538,8 +601,28 @@ class BekalGoStore {
         if (!parsed.crmNotifications) {
           parsed.crmNotifications = JSON.parse(JSON.stringify(DEFAULT_STATE.crmNotifications));
         }
+        if (!parsed.onboardedCustomerAccounts) {
+          parsed.onboardedCustomerAccounts = [];
+        }
+        if (!Array.isArray(parsed.customerApplications)) {
+          const alreadyCustomerEmails = new Set(
+            (parsed.onboardedCustomerAccounts || []).map(a => (a.email || '').toLowerCase())
+          );
+          parsed.customerApplications = JSON.parse(JSON.stringify(DEFAULT_STATE.customerApplications))
+            .filter(app => !alreadyCustomerEmails.has((app.email || '').toLowerCase()));
+        }
         if (!parsed.onboardedMerchantAccounts) {
           parsed.onboardedMerchantAccounts = [];
+        }
+        if (!Array.isArray(parsed.tenantApplications)) {
+          const alreadyOnboardedEmails = new Set(
+            (parsed.onboardedMerchantAccounts || []).map(a => (a.email || '').toLowerCase())
+          );
+          parsed.tenantApplications = JSON.parse(JSON.stringify(DEFAULT_STATE.tenantApplications))
+            .filter(app => !alreadyOnboardedEmails.has((app.email || '').toLowerCase()));
+        }
+        if (parsed.systemSettings && !parsed.systemSettings.timeMode) {
+          parsed.systemSettings.timeMode = 'REALTIME';
         }
         if (Array.isArray(parsed.tenants)) {
           parsed.tenants.forEach(t => {
@@ -623,6 +706,8 @@ class BekalGoStore {
           s.currentUser.phone = customerProfile.phone;
           s.currentUser.childName = customerProfile.childName;
           s.currentUser.defaultSchoolId = customerProfile.defaultSchoolId;
+          s.currentUser.preferredDeliveryMode = customerProfile.preferredDeliveryMode || 'DROP_AND_GO';
+          s.currentUser.allergyNote = customerProfile.allergyNote || '';
           s.currentUser.walletBalance = customerProfile.walletBalance;
         }
       } else if (session.role === 'merchant') {
@@ -881,86 +966,193 @@ class BekalGoStore {
     });
   }
 
-  onboardNewTenant(payload) {
+  getTenantApplicationByEmail(email) {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail) return null;
+    const apps = this.state.tenantApplications || [];
+    return apps.find(a => (a.email || '').toLowerCase() === cleanEmail) || null;
+  }
+
+  submitTenantRegistration(payload) {
     const cleanEmail = (payload.email || '').trim().toLowerCase();
     const cleanName = (payload.name || '').trim();
     const cleanOwner = (payload.owner || '').trim();
+    const cleanPhone = (payload.phone || '').trim();
+    const cleanPassword = (payload.password || '').trim();
+    const cleanBank = (payload.bankInfo || '').trim();
+    const cleanDropPoint = (payload.dropPointName || '').trim();
+    const cleanMenuName = (payload.menuName || '').trim();
 
-    if (!cleanName || !cleanOwner || !cleanEmail || !payload.password) {
-      return { ok: false, error: 'Nama gerai, pemilik, email login, dan kata sandi wajib diisi.' };
+    if (!cleanName || !cleanOwner || !cleanPhone || !cleanEmail || !cleanPassword || !cleanBank || !cleanMenuName) {
+      return {
+        ok: false,
+        error: 'Mohon lengkapi seluruh data wajib (nama gerai, pemilik, WhatsApp, email, kata sandi, rekening bank, dan menu pertama).'
+      };
     }
 
-    // Check duplicate email against auth & existing onboarded accounts
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: 'Format email tidak valid. Contoh: nama.gerai@mitra.bekalgo.id' };
+    }
+
+    if (cleanPassword.length < 6) {
+      return { ok: false, error: 'Kata sandi minimal 6 karakter.' };
+    }
+
+    if (!payload.hygieneDeclared || !payload.qrScannerReady) {
+      return { ok: false, error: 'Anda wajib menyetujui pernyataan kesiapan higienitas dapur & perangkat scanner QR.' };
+    }
+
+    // Check duplicate against active accounts
     if (window.bekalAuth && window.bekalAuth.findAccountByEmail(cleanEmail)) {
-      return { ok: false, error: `Email ${cleanEmail} sudah terdaftar. Gunakan email lain.` };
+      return { ok: false, error: `Email ${cleanEmail} sudah aktif terdaftar. Silakan masuk lewat Login Mitra atau gunakan email lain.` };
+    }
+
+    // Check duplicate against pending or approved applications
+    const existingApp = this.getTenantApplicationByEmail(cleanEmail);
+    if (existingApp && existingApp.status === 'PENDING_VERIFICATION') {
+      return {
+        ok: false,
+        error: `Email ${cleanEmail} sudah mengajukan pendaftaran (${existingApp.id}) dan sedang menunggu verifikasi Platform Admin.`
+      };
+    }
+    if (existingApp && existingApp.status === 'APPROVED') {
+      return { ok: false, error: `Email ${cleanEmail} sudah disetujui dan aktif. Silakan masuk lewat halaman Login Mitra.` };
+    }
+
+    let createdApp = null;
+    this.updateState(s => {
+      if (!Array.isArray(s.tenantApplications)) s.tenantApplications = [];
+      const clock = this.getWibClockParts();
+      const dateCompact = clock.formattedDate.split('/').reverse().join('');
+      const seq = String(s.tenantApplications.length + 1).padStart(3, '0');
+      const routeObj = (s.routes || []).find(r => r.id === payload.routeId) || s.routes[0];
+
+      createdApp = {
+        id: `APP-${dateCompact}-${seq}`,
+        status: 'PENDING_VERIFICATION',
+        submittedAt: new Date().toISOString(),
+        submittedAtLabel: `${clock.formattedDate} ${clock.formattedShort}`,
+        reviewedAt: null,
+        reviewedAtLabel: null,
+        reviewedBy: null,
+        reviewNote: '',
+        approvedTenantId: null,
+        approvedMenuId: null,
+        name: cleanName,
+        owner: cleanOwner,
+        phone: cleanPhone,
+        prepCapacityDaily: parseInt(payload.prepCapacityDaily, 10) || 40,
+        routeId: routeObj ? routeObj.id : 'ROUTE_A',
+        dropPointName: cleanDropPoint || 'Booth Drop & Go Mitra Baru',
+        specialty: (payload.specialty || 'Sarapan Sehat Pagi H-1').trim(),
+        email: cleanEmail,
+        password: cleanPassword,
+        bankInfo: cleanBank,
+        hygieneDeclared: !!payload.hygieneDeclared,
+        qrScannerReady: !!payload.qrScannerReady,
+        menuName: cleanMenuName,
+        menuCategory: payload.menuCategory || 'Nasi Tradisional',
+        menuPrice: Math.max(5000, parseInt(payload.menuPrice, 10) || 15000),
+        menuQuota: Math.max(5, parseInt(payload.menuQuota, 10) || 25),
+        menuCalories: (payload.menuCalories || '390 kkal').trim(),
+        menuProtein: (payload.menuProtein || '15g').trim(),
+        menuDesc: (payload.menuDesc || `${cleanMenuName} disiapkan fresh sebelum fajar oleh ${cleanName}.`).trim()
+      };
+
+      s.tenantApplications.unshift(createdApp);
+      s.systemLogs.unshift({
+        id: 'LOG-' + Date.now(),
+        time: clock.formattedShort,
+        role: 'MERCHANT',
+        message: `Registrasi Mandiri Tenant Baru: ${cleanName} (${createdApp.id} • ${cleanEmail}) menunggu verifikasi Platform Admin.`
+      });
+    });
+
+    return { ok: true, application: createdApp };
+  }
+
+  verifyTenantApplication(applicationId, options = {}) {
+    const appItem = (this.state.tenantApplications || []).find(a => a.id === applicationId);
+    if (!appItem) {
+      return { ok: false, error: 'Data pengajuan tenant tidak ditemukan.' };
+    }
+    if (appItem.status !== 'PENDING_VERIFICATION') {
+      return { ok: false, error: `Pengajuan ${appItem.id} sudah diproses sebelumnya (${appItem.status}).` };
+    }
+    if (window.bekalAuth && window.bekalAuth.findAccountByEmail(appItem.email)) {
+      return { ok: false, error: `Email ${appItem.email} sudah terdaftar pada akun aktif lain.` };
     }
 
     let createdTenant = null;
     let createdMenu = null;
     let createdAccount = null;
+    let updatedApp = null;
 
     this.updateState(s => {
       if (!s.onboardedMerchantAccounts) s.onboardedMerchantAccounts = [];
       if (!s.crmNotifications) s.crmNotifications = [];
 
-      // Generate next Tenant ID (T05, T06, ...)
+      const target = s.tenantApplications.find(a => a.id === applicationId);
+      if (!target) return;
+
       const maxTNum = s.tenants.reduce((max, t) => {
         const m = /^T(\d+)$/.exec(t.id);
         return m ? Math.max(max, parseInt(m[1], 10)) : max;
       }, 4);
       const nextTenantId = 'T' + String(maxTNum + 1).padStart(2, '0');
 
-      // Generate next Menu ID (M08, M09, ...)
       const maxMNum = s.menus.reduce((max, mItem) => {
         const m = /^M(\d+)$/.exec(mItem.id);
         return m ? Math.max(max, parseInt(m[1], 10)) : max;
       }, 7);
       const nextMenuId = 'M' + String(maxMNum + 1).padStart(2, '0');
 
-      const routeObj = (s.routes || []).find(r => r.id === payload.routeId) || s.routes[0];
-      const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+      const routeObj = (s.routes || []).find(r => r.id === target.routeId) || s.routes[0];
+      const clock = this.getWibClockParts();
+      const verifierName = (options.verifierName || (s.currentUser && s.currentUser.name) || 'Platform Admin').trim();
+      const reviewNote = (options.note || 'Seluruh data & kesiapan operasional telah diverifikasi dan disetujui.').trim();
 
       createdTenant = {
         id: nextTenantId,
-        name: cleanName,
-        owner: cleanOwner,
-        phone: (payload.phone || '0812-0000-0000').trim(),
-        loginEmail: cleanEmail,
+        name: target.name,
+        owner: target.owner,
+        phone: target.phone,
+        loginEmail: target.email,
         rating: 5.0,
         reviewCount: 0,
         routeId: routeObj ? routeObj.id : 'ROUTE_A',
-        dropPointName: (payload.dropPointName || 'Booth Drop & Go Mitra Baru').trim(),
-        specialty: (payload.specialty || 'Sarapan Sehat Pagi H-1').trim(),
-        bankInfo: (payload.bankInfo || 'BCA 000-000-0000 a/n ' + cleanOwner).trim(),
+        dropPointName: target.dropPointName,
+        specialty: target.specialty,
+        bankInfo: target.bankInfo,
         balancePending: 0,
         balanceSettled: 0,
         monthlyGmv: 0,
         monthlyTxCount: 0,
         firstTxVoucherClaimed: false,
         isNewlyOnboarded: true,
+        verifiedFromAppId: target.id,
+        verifiedBy: verifierName,
         onboardedAt: new Date().toISOString(),
-        badge: 'Mitra Baru (Onboarded)',
-        prepCapacityDaily: parseInt(payload.prepCapacityDaily, 10) || 40,
+        badge: 'Mitra Baru (Terverifikasi)',
+        prepCapacityDaily: target.prepCapacityDaily || 40,
         photo: 'assets/logo.jpg'
       };
-
       s.tenants.push(createdTenant);
 
-      // Register initial menu so customers can immediately order from new tenant
-      if (payload.menuName && payload.menuName.trim()) {
-        const menuQuota = parseInt(payload.menuQuota, 10) || 25;
+      if (target.menuName && target.menuName.trim()) {
+        const menuQuota = target.menuQuota || 25;
         createdMenu = {
           id: nextMenuId,
           tenantId: nextTenantId,
-          name: payload.menuName.trim(),
-          category: payload.menuCategory || 'Nasi Tradisional',
-          price: parseInt(payload.menuPrice, 10) || 15000,
+          name: target.menuName.trim(),
+          category: target.menuCategory || 'Nasi Tradisional',
+          price: target.menuPrice || 15000,
           dailyQuota: menuQuota,
           remainingQuota: menuQuota,
-          desc: (payload.menuDesc || `${payload.menuName.trim()} disiapkan fresh sebelum fajar oleh ${cleanName}.`).trim(),
+          desc: target.menuDesc || `${target.menuName.trim()} disiapkan fresh sebelum fajar oleh ${target.name}.`,
           nutrition: {
-            kalori: (payload.menuCalories || '390 kkal').trim(),
-            protein: (payload.menuProtein || '15g').trim()
+            kalori: target.menuCalories || '390 kkal',
+            protein: target.menuProtein || '15g'
           },
           isHalal: true,
           isAvailable: true,
@@ -969,52 +1161,423 @@ class BekalGoStore {
         s.menus.push(createdMenu);
       }
 
-      // Register Merchant login credential
       createdAccount = {
         id: 'merchant_' + nextTenantId.toLowerCase(),
         role: 'merchant',
         merchantId: nextTenantId,
-        email: cleanEmail,
-        password: (payload.password || 'mitra123').trim(),
-        name: cleanName,
-        subtitle: `${cleanOwner} • ${createdTenant.dropPointName}`,
-        badge: `${routeObj ? routeObj.code : 'KOR'} • Baru`
+        email: target.email,
+        password: target.password,
+        name: target.name,
+        subtitle: `${target.owner} • ${target.dropPointName}`,
+        badge: `${routeObj ? routeObj.code : 'KOR'} • Terverifikasi`
       };
       s.onboardedMerchantAccounts.push(createdAccount);
 
-      // CRM Auto-Welcome Voucher Rp5.000 (0 transactions)
+      target.status = 'APPROVED';
+      target.reviewedAt = new Date().toISOString();
+      target.reviewedAtLabel = `${clock.formattedDate} ${clock.formattedShort}`;
+      target.reviewedBy = verifierName;
+      target.reviewNote = reviewNote;
+      target.approvedTenantId = nextTenantId;
+      target.approvedMenuId = createdMenu ? createdMenu.id : null;
+      updatedApp = target;
+
       s.crmNotifications.unshift({
         id: 'CRM-ONBOARD-' + Date.now() + '-' + nextTenantId,
         tenantId: nextTenantId,
         type: 'FIRST_TX_CASHBACK',
-        title: 'Selamat Bergabung! Voucher Cashback Rp5.000 Aktif',
-        message: `${cleanName} resmi aktif di Bekal Go! Karena belum memiliki transaksi, Anda berhak mendapat Voucher Cashback Rp5.000 (BEKALFIRST5K) pada transaksi pertama.`,
-        time: nowTime,
+        title: 'Selamat! Akun Terverifikasi & Voucher Rp5.000 Aktif',
+        message: `${target.name} telah lolos verifikasi Platform Admin (${verifierName}) dan resmi aktif di Bekal Go! Dapatkan Voucher Cashback Rp5.000 (BEKALFIRST5K) pada transaksi pertama.`,
+        time: clock.formattedShort,
         read: false
       });
 
-      // Add system log
       s.systemLogs.unshift({
         id: 'LOG-' + Date.now(),
-        time: nowTime,
+        time: clock.formattedShort,
         role: 'ADMIN',
-        message: `Onboarding Tenant Baru: ${cleanName} (${nextTenantId}) di ${createdTenant.routeId} dengan akun login ${cleanEmail}`
+        message: `Verifikasi Disetujui (${target.id}): ${target.name} (${nextTenantId}) resmi aktif oleh ${verifierName}`
       });
     });
 
-    return { ok: true, tenant: createdTenant, menu: createdMenu, account: createdAccount };
+    return { ok: true, application: updatedApp, tenant: createdTenant, menu: createdMenu, account: createdAccount };
+  }
+
+  rejectTenantApplication(applicationId, options = {}) {
+    const cleanNote = (options.note || '').trim();
+    if (!cleanNote) {
+      return { ok: false, error: 'Alasan penolakan wajib diisi agar tenant mengetahui bagian yang perlu diperbaiki.' };
+    }
+
+    const appItem = (this.state.tenantApplications || []).find(a => a.id === applicationId);
+    if (!appItem) {
+      return { ok: false, error: 'Data pengajuan tenant tidak ditemukan.' };
+    }
+    if (appItem.status !== 'PENDING_VERIFICATION') {
+      return { ok: false, error: `Pengajuan ${appItem.id} sudah diproses sebelumnya (${appItem.status}).` };
+    }
+
+    let updatedApp = null;
+    this.updateState(s => {
+      const target = s.tenantApplications.find(a => a.id === applicationId);
+      if (!target) return;
+      const clock = this.getWibClockParts();
+      const verifierName = (options.verifierName || (s.currentUser && s.currentUser.name) || 'Platform Admin').trim();
+
+      target.status = 'REJECTED';
+      target.reviewedAt = new Date().toISOString();
+      target.reviewedAtLabel = `${clock.formattedDate} ${clock.formattedShort}`;
+      target.reviewedBy = verifierName;
+      target.reviewNote = cleanNote;
+      updatedApp = target;
+
+      s.systemLogs.unshift({
+        id: 'LOG-' + Date.now(),
+        time: clock.formattedShort,
+        role: 'ADMIN',
+        message: `Verifikasi Ditolak (${target.id}): ${target.name} (${target.email}) — Alasan: ${cleanNote}`
+      });
+    });
+
+    return { ok: true, application: updatedApp };
+  }
+
+  onboardNewTenant(payload) {
+    // Deprecated direct admin onboarding: kept only for backward compatibility with legacy callers
+    const reg = this.submitTenantRegistration({
+      ...payload,
+      hygieneDeclared: true,
+      qrScannerReady: true
+    });
+    if (!reg.ok) return reg;
+    return this.verifyTenantApplication(reg.application.id, {
+      note: 'Aktivasi legacy.'
+    });
+  }
+
+  // =========================================================
+  // CUSTOMER (PARENT) SELF-REGISTRATION & ADMIN VERIFICATION
+  // =========================================================
+  getCustomerApplicationByEmail(email) {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail) return null;
+    const apps = this.state.customerApplications || [];
+    return apps.find(a => (a.email || '').toLowerCase() === cleanEmail) || null;
+  }
+
+  submitCustomerRegistration(payload) {
+    const cleanName = (payload.name || '').trim();
+    const cleanEmail = (payload.email || '').trim().toLowerCase();
+    const cleanPhone = (payload.phone || '').trim();
+    const cleanChild = (payload.childName || '').trim();
+    const cleanPassword = (payload.password || '').trim();
+
+    if (!cleanName || !cleanEmail || !cleanPhone || !cleanChild || !cleanPassword) {
+      return {
+        ok: false,
+        error: 'Mohon lengkapi seluruh data wajib (nama orang tua, WhatsApp, nama & kelas siswa, email, dan kata sandi).'
+      };
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: 'Format email tidak valid. Contoh: nama.anda@bekalgo.id' };
+    }
+
+    if (cleanPassword.length < 6) {
+      return { ok: false, error: 'Kata sandi minimal 6 karakter.' };
+    }
+
+    if (!payload.termsAgreed) {
+      return { ok: false, error: 'Anda wajib menyetujui ketentuan layanan Pre-Order H-1 & verifikasi akun Bekal Go.' };
+    }
+
+    if (window.bekalAuth && window.bekalAuth.findAccountByEmail(cleanEmail)) {
+      return { ok: false, error: `Email ${cleanEmail} sudah aktif terdaftar. Silakan masuk lewat halaman Login Pelanggan.` };
+    }
+
+    const existingApp = this.getCustomerApplicationByEmail(cleanEmail);
+    if (existingApp && existingApp.status === 'PENDING_VERIFICATION') {
+      return {
+        ok: false,
+        error: `Email ${cleanEmail} sudah mengajukan pendaftaran (${existingApp.id}) dan sedang menunggu verifikasi Platform Admin.`
+      };
+    }
+    if (existingApp && existingApp.status === 'APPROVED') {
+      return { ok: false, error: `Email ${cleanEmail} sudah disetujui dan aktif. Silakan masuk lewat halaman Login Pelanggan.` };
+    }
+
+    let createdApp = null;
+    this.updateState(s => {
+      if (!Array.isArray(s.customerApplications)) s.customerApplications = [];
+      const clock = this.getWibClockParts();
+      const dateCompact = clock.formattedDate.split('/').reverse().join('');
+      const seq = String(s.customerApplications.length + 1).padStart(3, '0');
+      const schoolObj = (s.schools || []).find(sc => sc.id === payload.defaultSchoolId) || s.schools[0];
+
+      createdApp = {
+        id: `CUST-APP-${dateCompact}-${seq}`,
+        status: 'PENDING_VERIFICATION',
+        submittedAt: new Date().toISOString(),
+        submittedAtLabel: `${clock.formattedDate} ${clock.formattedShort}`,
+        reviewedAt: null,
+        reviewedAtLabel: null,
+        reviewedBy: null,
+        reviewNote: '',
+        approvedCustomerId: null,
+        name: cleanName,
+        phone: cleanPhone,
+        childName: cleanChild,
+        defaultSchoolId: schoolObj ? schoolObj.id : 'SCH01',
+        preferredDeliveryMode: payload.preferredDeliveryMode === 'BULK_SCHOOL' ? 'BULK_SCHOOL' : 'DROP_AND_GO',
+        allergyNote: (payload.allergyNote || '').trim(),
+        email: cleanEmail,
+        password: cleanPassword,
+        termsAgreed: !!payload.termsAgreed
+      };
+
+      s.customerApplications.unshift(createdApp);
+      s.systemLogs.unshift({
+        id: 'LOG-' + Date.now(),
+        time: clock.formattedShort,
+        role: 'CUSTOMER',
+        message: `Registrasi Mandiri Pelanggan Baru: ${cleanName} (${createdApp.id} • ${cleanEmail}) menunggu verifikasi Platform Admin.`
+      });
+    });
+
+    return { ok: true, application: createdApp };
+  }
+
+  verifyCustomerApplication(applicationId, options = {}) {
+    const appItem = (this.state.customerApplications || []).find(a => a.id === applicationId);
+    if (!appItem) {
+      return { ok: false, error: 'Data pengajuan pelanggan tidak ditemukan.' };
+    }
+    if (appItem.status !== 'PENDING_VERIFICATION') {
+      return { ok: false, error: `Pengajuan ${appItem.id} sudah diproses sebelumnya (${appItem.status}).` };
+    }
+    if (window.bekalAuth && window.bekalAuth.findAccountByEmail(appItem.email)) {
+      return { ok: false, error: `Email ${appItem.email} sudah terdaftar pada akun aktif lain.` };
+    }
+
+    let createdCustomer = null;
+    let createdAccount = null;
+    let updatedApp = null;
+
+    this.updateState(s => {
+      if (!Array.isArray(s.customers)) s.customers = [];
+      if (!Array.isArray(s.onboardedCustomerAccounts)) s.onboardedCustomerAccounts = [];
+
+      const target = s.customerApplications.find(a => a.id === applicationId);
+      if (!target) return;
+
+      const schoolObj = (s.schools || []).find(sc => sc.id === target.defaultSchoolId) || s.schools[0];
+      const shortSchool = schoolObj ? schoolObj.name : 'Sidoarjo';
+      const clock = this.getWibClockParts();
+      const verifierName = (options.verifierName || (s.currentUser && s.currentUser.name) || 'Platform Admin').trim();
+      const reviewNote = (options.note || 'Identitas orang tua & data siswa telah diverifikasi. Akun siap digunakan untuk Pre-Order H-1.').trim();
+      const nextCustId = 'user_' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 100);
+
+      createdCustomer = {
+        id: nextCustId,
+        name: target.name,
+        email: target.email,
+        phone: target.phone,
+        childName: target.childName,
+        defaultSchoolId: schoolObj ? schoolObj.id : 'SCH01',
+        preferredDeliveryMode: target.preferredDeliveryMode || 'DROP_AND_GO',
+        allergyNote: target.allergyNote || '',
+        walletBalance: 0,
+        verifiedFromAppId: target.id,
+        verifiedBy: verifierName
+      };
+      s.customers.push(createdCustomer);
+
+      createdAccount = {
+        id: nextCustId,
+        role: 'customer',
+        email: target.email,
+        password: target.password,
+        name: target.name,
+        subtitle: `Orang Tua dari ${target.childName} • ${shortSchool}`,
+        badge: 'Terverifikasi'
+      };
+      s.onboardedCustomerAccounts.push(createdAccount);
+
+      target.status = 'APPROVED';
+      target.reviewedAt = new Date().toISOString();
+      target.reviewedAtLabel = `${clock.formattedDate} ${clock.formattedShort}`;
+      target.reviewedBy = verifierName;
+      target.reviewNote = reviewNote;
+      target.approvedCustomerId = nextCustId;
+      updatedApp = target;
+
+      s.systemLogs.unshift({
+        id: 'LOG-' + Date.now(),
+        time: clock.formattedShort,
+        role: 'ADMIN',
+        message: `Verifikasi Pelanggan Disetujui (${target.id}): ${target.name} (${target.email}) resmi aktif oleh ${verifierName}`
+      });
+    });
+
+    return { ok: true, application: updatedApp, customer: createdCustomer, account: createdAccount };
+  }
+
+  rejectCustomerApplication(applicationId, options = {}) {
+    const cleanNote = (options.note || '').trim();
+    if (!cleanNote) {
+      return { ok: false, error: 'Alasan penolakan wajib diisi agar calon pelanggan mengetahui bagian yang perlu diperbaiki.' };
+    }
+
+    const appItem = (this.state.customerApplications || []).find(a => a.id === applicationId);
+    if (!appItem) {
+      return { ok: false, error: 'Data pengajuan pelanggan tidak ditemukan.' };
+    }
+    if (appItem.status !== 'PENDING_VERIFICATION') {
+      return { ok: false, error: `Pengajuan ${appItem.id} sudah diproses sebelumnya (${appItem.status}).` };
+    }
+
+    let updatedApp = null;
+    this.updateState(s => {
+      const target = s.customerApplications.find(a => a.id === applicationId);
+      if (!target) return;
+      const clock = this.getWibClockParts();
+      const verifierName = (options.verifierName || (s.currentUser && s.currentUser.name) || 'Platform Admin').trim();
+
+      target.status = 'REJECTED';
+      target.reviewedAt = new Date().toISOString();
+      target.reviewedAtLabel = `${clock.formattedDate} ${clock.formattedShort}`;
+      target.reviewedBy = verifierName;
+      target.reviewNote = cleanNote;
+      updatedApp = target;
+
+      s.systemLogs.unshift({
+        id: 'LOG-' + Date.now(),
+        time: clock.formattedShort,
+        role: 'ADMIN',
+        message: `Verifikasi Pelanggan Ditolak (${target.id}): ${target.name} (${target.email}) — Alasan: ${cleanNote}`
+      });
+    });
+
+    return { ok: true, application: updatedApp };
+  }
+
+  getWibClockParts(date = new Date()) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Jakarta',
+        hour12: false,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      }).formatToParts(date);
+
+      const map = {};
+      parts.forEach(p => { map[p.type] = p.value; });
+      const hours = parseInt(map.hour, 10) % 24;
+      const minutes = parseInt(map.minute, 10);
+      const seconds = parseInt(map.second, 10);
+
+      const hh = String(hours).padStart(2, '0');
+      const mm = String(minutes).padStart(2, '0');
+      const ss = String(seconds).padStart(2, '0');
+
+      return {
+        hours,
+        minutes,
+        seconds,
+        formattedTime: `${hh}:${mm}:${ss} WIB`,
+        formattedShort: `${hh}:${mm} WIB`,
+        formattedDate: `${map.day}/${map.month}/${map.year}`
+      };
+    } catch (e) {
+      const hours = date.getHours();
+      const minutes = date.getMinutes();
+      const seconds = date.getSeconds();
+      const hh = String(hours).padStart(2, '0');
+      const mm = String(minutes).padStart(2, '0');
+      const ss = String(seconds).padStart(2, '0');
+      return {
+        hours,
+        minutes,
+        seconds,
+        formattedTime: `${hh}:${mm}:${ss} WIB`,
+        formattedShort: `${hh}:${mm} WIB`,
+        formattedDate: date.toLocaleDateString('id-ID')
+      };
+    }
+  }
+
+  getCutoffStatus(stateRef = null, dateOverride = null) {
+    const s = stateRef || this.state;
+    const settings = (s && s.systemSettings) || {};
+    const cutoffHour = settings.cutoffHour || 21;
+    const timeMode = settings.timeMode || (settings.isSimulatedPostCutoff ? 'SIMULATED_POST' : 'REALTIME');
+    const clock = this.getWibClockParts(dateOverride || new Date());
+
+    let isPostCutoff = false;
+    let msUntilCutoff = 0;
+    let msUntilReopen = 0;
+
+    if (timeMode === 'SIMULATED_POST') {
+      isPostCutoff = true;
+      msUntilCutoff = 0;
+      msUntilReopen = Math.max(0, ((24 - clock.hours) * 3600 - clock.minutes * 60 - clock.seconds) * 1000);
+    } else if (timeMode === 'SIMULATED_PRE') {
+      isPostCutoff = false;
+      if (clock.hours < cutoffHour) {
+        msUntilCutoff = ((cutoffHour - clock.hours) * 3600 - clock.minutes * 60 - clock.seconds) * 1000;
+      } else {
+        // Simulating pre-cutoff after 21:00: show simulated remaining window (~1h 15m)
+        msUntilCutoff = ((24 + cutoffHour - clock.hours) * 3600 - clock.minutes * 60 - clock.seconds) * 1000;
+      }
+    } else {
+      // REALTIME mode: strictly follows real-time WIB clock
+      isPostCutoff = clock.hours >= cutoffHour;
+      if (!isPostCutoff) {
+        msUntilCutoff = Math.max(0, ((cutoffHour - clock.hours) * 3600 - clock.minutes * 60 - clock.seconds) * 1000);
+      } else {
+        msUntilCutoff = 0;
+        msUntilReopen = Math.max(0, ((24 - clock.hours) * 3600 - clock.minutes * 60 - clock.seconds) * 1000);
+      }
+    }
+
+    return {
+      timeMode,
+      isRealtime: timeMode === 'REALTIME',
+      isPostCutoff,
+      cutoffHour,
+      clock,
+      msUntilCutoff,
+      msUntilReopen
+    };
+  }
+
+  setTimeMode(mode) {
+    const validModes = ['REALTIME', 'SIMULATED_PRE', 'SIMULATED_POST'];
+    const nextMode = validModes.includes(mode) ? mode : 'REALTIME';
+    this.updateState(s => {
+      s.systemSettings.timeMode = nextMode;
+      s.systemSettings.isSimulatedPostCutoff = nextMode === 'SIMULATED_POST';
+      const status = this.getCutoffStatus(s);
+      const labelMap = {
+        REALTIME: `Mode REAL-TIME diaktifkan (${status.clock.formattedTime} - ${status.isPostCutoff ? 'Setelah Cut-Off 21:00' : 'Pre-Order Terbuka'})`,
+        SIMULATED_PRE: `Simulasi Pre-Cutoff diaktifkan (Pre-Order Terbuka)`,
+        SIMULATED_POST: `Simulasi Post-Cutoff diaktifkan (Pesanan Ditutup)`
+      };
+      s.systemLogs.unshift({
+        id: 'LOG-' + Date.now(),
+        time: status.clock.formattedShort,
+        role: 'ADMIN',
+        message: labelMap[nextMode]
+      });
+    });
   }
 
   toggleSimulationCutoff(isPostCutoff) {
-    this.updateState(s => {
-      s.systemSettings.isSimulatedPostCutoff = isPostCutoff;
-      s.systemLogs.unshift({
-        id: 'LOG-' + Date.now(),
-        time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB',
-        role: 'ADMIN',
-        message: `Simulasi Waktu Sistem diubah: ${isPostCutoff ? 'SETELAH CUT-OFF (21:05 WIB - Pesanan Ditutup)' : 'SEBELUM CUT-OFF (19:30 WIB - Pre-Order Terbuka)'}`
-      });
-    });
+    this.setTimeMode(isPostCutoff ? 'SIMULATED_POST' : 'SIMULATED_PRE');
   }
 }
 

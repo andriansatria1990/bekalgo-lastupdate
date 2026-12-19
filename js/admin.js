@@ -4,7 +4,18 @@
  */
 
 class AdminController {
-  constructor() {}
+  constructor() {
+    this.verificationEntity = 'tenant'; // 'tenant' | 'customer'
+    this.verificationFilter = 'PENDING_VERIFICATION';
+  }
+
+  escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
 
   init() {
     this.render();
@@ -29,8 +40,13 @@ class AdminController {
 
     // Bulk School Deliveries (Blueprint Section 7)
     const bulkSchoolOrders = state.orders.filter(o => o.deliveryMode === 'BULK_SCHOOL');
+    const pendingTenantCount = (state.tenantApplications || []).filter(a => a.status === 'PENDING_VERIFICATION').length;
+    const pendingCustomerCount = (state.customerApplications || []).filter(a => a.status === 'PENDING_VERIFICATION').length;
+    const totalPendingApps = pendingTenantCount + pendingCustomerCount;
 
-    const isPostCutoff = state.systemSettings.isSimulatedPostCutoff;
+    const cutoffStatus = window.bekalStore.getCutoffStatus(state);
+    const timeMode = cutoffStatus.timeMode;
+    const isPostCutoff = cutoffStatus.isPostCutoff;
 
     container.innerHTML = `
       <div class="admin-layout">
@@ -42,32 +58,36 @@ class AdminController {
               <span>🛡️ Platform Master Control Bekal Go</span>
               <span class="tag tag-info" style="background: rgba(255,255,255,0.2); color: white;">Wilayah Sidoarjo</span>
             </h2>
-            <p>Pusat kendali cut-off otomatis H-1, koordinasi rute drop-off sekolah, dan analitik finansial agregator.</p>
+            <p>Pusat kendali cut-off otomatis H-1, verifikasi pendaftaran mandiri tenant &amp; pelanggan baru, koordinasi rute drop-off sekolah, dan analitik agregator.</p>
           </div>
 
           <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary" style="background:#10B981; border-color:#059669;" onclick="window.adminCtrl.scrollToOnboarding()">
-              ➕ Onboard Tenant Baru
+            <button type="button" class="btn btn-primary" style="background:${totalPendingApps > 0 ? '#D97706' : '#10B981'}; border-color:${totalPendingApps > 0 ? '#B45309' : '#059669'};" onclick="window.adminCtrl.scrollToVerification()">
+              ✅ Verifikasi Pendaftaran ${totalPendingApps > 0 ? `(${totalPendingApps} Pending)` : '(0 Pending)'}
             </button>
 
             <div class="sim-override-card">
               <div>
-                <div style="font-size: 0.75rem; text-transform: uppercase; color: #C7D2FE; font-weight: 700;">
-                  Simulasi Waktu Sistem H-1:
+                <div style="font-size: 0.72rem; text-transform: uppercase; color: #C7D2FE; font-weight: 700;">
+                  Jam Real-Time WIB (<span id="admin-realtime-clock">${cutoffStatus.clock.formattedTime}</span>):
                 </div>
-                <div style="font-weight: 800; font-size: 1rem;">
-                  ${isPostCutoff ? '🔴 21:05 WIB (Lewat Cut-off)' : '🟢 19:45 WIB (Pre-Order Buka)'}
+                <div id="admin-cutoff-status" style="font-weight: 800; font-size: 0.96rem;">
+                  ${isPostCutoff ? '🔴 Lewat Cut-Off 21:00 (Ditutup)' : '🟢 Pre-Order H-1 Terbuka'}
                 </div>
               </div>
 
               <div class="sim-switch-group">
-                <button class="btn-toggle-cutoff ${!isPostCutoff ? 'active-pre' : ''}" 
-                        onclick="window.adminCtrl.toggleSimulation(false)">
-                  Pre-Cutoff (Buka)
+                <button class="btn-toggle-cutoff ${timeMode === 'REALTIME' ? 'active-pre' : ''}" 
+                        onclick="window.adminCtrl.setTimeMode('REALTIME')">
+                  ⏱️ Real-Time
                 </button>
-                <button class="btn-toggle-cutoff ${isPostCutoff ? 'active-post' : ''}" 
-                        onclick="window.adminCtrl.toggleSimulation(true)">
-                  Post-Cutoff (Tutup)
+                <button class="btn-toggle-cutoff ${timeMode === 'SIMULATED_PRE' ? 'active-pre' : ''}" 
+                        onclick="window.adminCtrl.setTimeMode('SIMULATED_PRE')">
+                  Uji Buka
+                </button>
+                <button class="btn-toggle-cutoff ${timeMode === 'SIMULATED_POST' ? 'active-post' : ''}" 
+                        onclick="window.adminCtrl.setTimeMode('SIMULATED_POST')">
+                  Uji Tutup
                 </button>
               </div>
             </div>
@@ -123,8 +143,8 @@ class AdminController {
           </div>
         </div>
 
-        <!-- Tenant Onboarding (Pendaftaran & Aktivasi Mitra Baru) -->
-        ${this.renderOnboardingSection(state)}
+        <!-- Tenant Registration Verification (Admin Only Verifies Self-Registered Tenants) -->
+        ${this.renderVerificationSection(state)}
 
         <!-- Tenant CRM & Loyalty Automation -->
         ${window.bekalCrm ? window.bekalCrm.renderAdminCrmSection(state) : ''}
@@ -260,243 +280,384 @@ class AdminController {
     `;
   }
 
-  renderOnboardingSection(state) {
-    const onboarded = state.onboardedMerchantAccounts || [];
+  renderVerificationSection(state) {
+    const entity = this.verificationEntity === 'customer' ? 'customer' : 'tenant';
+    const tenantApps = state.tenantApplications || [];
+    const customerApps = state.customerApplications || [];
+    const pendingTenantCount = tenantApps.filter(a => a.status === 'PENDING_VERIFICATION').length;
+    const pendingCustomerCount = customerApps.filter(a => a.status === 'PENDING_VERIFICATION').length;
+
+    const apps = entity === 'customer' ? customerApps : tenantApps;
+    const pendingApps = apps.filter(a => a.status === 'PENDING_VERIFICATION');
+    const approvedApps = apps.filter(a => a.status === 'APPROVED');
+    const rejectedApps = apps.filter(a => a.status === 'REJECTED');
+
+    const activeFilter = this.verificationFilter || 'PENDING_VERIFICATION';
+    const filteredApps = activeFilter === 'ALL'
+      ? apps
+      : apps.filter(a => a.status === activeFilter);
+
+    const getRouteName = (routeId) => {
+      const r = (state.routes || []).find(item => item.id === routeId);
+      return r ? `${r.code} — ${r.name}` : routeId;
+    };
+
+    const getSchoolName = (schoolId) => {
+      const sc = (state.schools || []).find(item => item.id === schoolId);
+      return sc ? sc.name : schoolId;
+    };
+
+    const statusMetaMap = {
+      PENDING_VERIFICATION: { label: '⏳ Menunggu Verifikasi', tagCls: 'tag-warning', cardCls: 'is-pending' },
+      APPROVED: { label: '✅ Disetujui & Aktif', tagCls: 'tag-success', cardCls: 'is-approved' },
+      REJECTED: { label: '❌ Ditolak', tagCls: 'tag-danger', cardCls: 'is-rejected' }
+    };
+
+    const registerLink = entity === 'customer' ? 'register-pelanggan.html' : 'register-mitra.html';
+    const registerLabel = entity === 'customer' ? '↗ Lihat Form Registrasi Pelanggan' : '↗ Lihat Form Registrasi Mitra';
+
     return `
-      <section id="admin-onboarding-section" class="card onboarding-card" aria-label="Onboarding Mitra Tenant Baru">
+      <section id="admin-verification-section" class="card verification-card" aria-label="Pusat Verifikasi Pendaftaran Mandiri">
         <div class="onboarding-header">
           <div>
-            <div class="crm-eyebrow admin">🆕 ONBOARDING MITRA TENANT UMKM</div>
-            <h3 class="section-title">Pendaftaran &amp; Aktivasi Tenant Baru Bekal Go</h3>
+            <div class="crm-eyebrow admin">✅ PUSAT VERIFIKASI PENDAFTARAN MANDIRI</div>
+            <h3 class="section-title">Antrean Verifikasi Tenant &amp; Pelanggan Baru</h3>
             <p class="section-subtitle">
-              Daftarkan gerai UMKM sarapan baru beserta akun login, menu pertama, dan aktivasi otomatis Voucher Cashback Rp5.000 transaksi pertama.
+              Calon <strong>Mitra Tenant</strong> dan <strong>Pelanggan (Orang Tua)</strong> mendaftar secara mandiri. Tugas Platform Admin <strong>hanya memverifikasi</strong> data lalu menyetujui atau menolak pengajuan.
             </p>
           </div>
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.adminCtrl.fillOnboardingSample()">
-            ⚡ Isi Contoh Tenant Baru
+          <a href="${registerLink}" class="btn btn-outline btn-sm" style="text-decoration:none; white-space:nowrap;">
+            ${registerLabel}
+          </a>
+        </div>
+
+        <!-- Entity Switcher Tabs -->
+        <div class="verify-entity-tabs" role="tablist" aria-label="Pilih kategori verifikasi">
+          <button type="button" class="verify-entity-btn ${entity === 'tenant' ? 'active' : ''}" onclick="window.adminCtrl.setVerificationEntity('tenant')">
+            🍳 Mitra Tenant UMKM
+            <span class="verify-entity-badge ${pendingTenantCount > 0 ? 'has-pending' : ''}">${pendingTenantCount}</span>
+          </button>
+          <button type="button" class="verify-entity-btn ${entity === 'customer' ? 'active customer' : ''}" onclick="window.adminCtrl.setVerificationEntity('customer')">
+            👨‍👩‍👧 Pelanggan (Orang Tua)
+            <span class="verify-entity-badge ${pendingCustomerCount > 0 ? 'has-pending' : ''}">${pendingCustomerCount}</span>
           </button>
         </div>
 
-        <div id="onboarding-error" class="auth-error-box" style="margin-bottom:14px;" role="alert"></div>
-
-        <form id="tenant-onboarding-form" class="onboarding-form" onsubmit="window.adminCtrl.submitTenantOnboarding(event)">
-          <div class="onboarding-steps-grid">
-            <!-- Step 1: Profil Usaha & Koridor -->
-            <div class="onboard-step-box">
-              <div class="onboard-step-title"><span>1</span> Profil Usaha &amp; Koridor</div>
-              <div class="onboard-fields">
-                <div class="onboard-field">
-                  <label for="onboard-name">Nama Gerai UMKM *</label>
-                  <input type="text" id="onboard-name" class="onboard-input" placeholder="cth: Warung Nasi Pecel Bu Tin" required>
-                </div>
-                <div class="onboard-field">
-                  <label for="onboard-owner">Nama Pemilik / PIC *</label>
-                  <input type="text" id="onboard-owner" class="onboard-input" placeholder="cth: Ibu Tin Kartini" required>
-                </div>
-                <div class="onboard-field-row">
-                  <div class="onboard-field">
-                    <label for="onboard-phone">No. WhatsApp</label>
-                    <input type="text" id="onboard-phone" class="onboard-input" placeholder="0812-5544-3322">
-                  </div>
-                  <div class="onboard-field">
-                    <label for="onboard-capacity">Kapasitas/Hari</label>
-                    <input type="number" id="onboard-capacity" class="onboard-input" value="40" min="10" max="200">
-                  </div>
-                </div>
-                <div class="onboard-field">
-                  <label for="onboard-route">Koridor Rute Drop &amp; Go *</label>
-                  <select id="onboard-route" class="onboard-input">
-                    ${state.routes.map(r => `<option value="${r.id}">${r.name}</option>`).join('')}
-                  </select>
-                </div>
-                <div class="onboard-field">
-                  <label for="onboard-droppoint">Titik Serah Terima Drop &amp; Go</label>
-                  <input type="text" id="onboard-droppoint" class="onboard-input" placeholder="cth: Booth Taman Pinang B-2">
-                </div>
-                <div class="onboard-field">
-                  <label for="onboard-specialty">Spesialisasi Sarapan</label>
-                  <input type="text" id="onboard-specialty" class="onboard-input" placeholder="cth: Nasi Pecel Madiun &amp; Tempe">
-                </div>
-              </div>
-            </div>
-
-            <!-- Step 2: Akun Login & Settlement -->
-            <div class="onboard-step-box">
-              <div class="onboard-step-title"><span>2</span> Akun Login &amp; Rekening Bank</div>
-              <div class="onboard-fields">
-                <div class="onboard-field">
-                  <label for="onboard-email">Email Login Mitra *</label>
-                  <input type="email" id="onboard-email" class="onboard-input" placeholder="cth: pecel.butin@mitra.bekalgo.id" required>
-                </div>
-                <div class="onboard-field">
-                  <label for="onboard-password">Kata Sandi Awal *</label>
-                  <input type="text" id="onboard-password" class="onboard-input" value="mitra123" required>
-                </div>
-                <div class="onboard-field">
-                  <label for="onboard-bank">Rekening Pencairan Settlement</label>
-                  <input type="text" id="onboard-bank" class="onboard-input" placeholder="cth: BCA 018-555-7788 a/n Tin Kartini">
-                </div>
-                <div class="onboard-checklist">
-                  <div style="font-size:0.78rem; font-weight:800; color:var(--text-main); margin-bottom:6px;">Checklist Kesiapan Mitra:</div>
-                  <label><input type="checkbox" checked required> Verifikasi Higienitas Dapur &amp; Kemasan Food-Grade</label>
-                  <label><input type="checkbox" checked required> Uji Kesiapan Scanner QR Drop &amp; Go</label>
-                  <label><input type="checkbox" checked disabled> Auto-Aktif Voucher Cashback Rp5.000 (0 Transaksi)</label>
-                </div>
-              </div>
-            </div>
-
-            <!-- Step 3: Menu Pertama -->
-            <div class="onboard-step-box">
-              <div class="onboard-step-title"><span>3</span> Katalog Menu Pertama</div>
-              <div class="onboard-fields">
-                <div class="onboard-field">
-                  <label for="onboard-menu-name">Nama Menu Pre-Order H-1 *</label>
-                  <input type="text" id="onboard-menu-name" class="onboard-input" placeholder="cth: Nasi Pecel Ayam Suwir + Telur" required>
-                </div>
-                <div class="onboard-field">
-                  <label for="onboard-menu-category">Kategori Menu</label>
-                  <select id="onboard-menu-category" class="onboard-input">
-                    <option value="Nasi Tradisional">Nasi Tradisional</option>
-                    <option value="Roti & Susu">Roti &amp; Susu</option>
-                    <option value="Bubur Sehat">Bubur Sehat</option>
-                    <option value="Bento Sehat">Bento Sehat</option>
-                    <option value="Pelengkap">Pelengkap</option>
-                  </select>
-                </div>
-                <div class="onboard-field-row">
-                  <div class="onboard-field">
-                    <label for="onboard-menu-price">Harga (Rp) *</label>
-                    <input type="number" id="onboard-menu-price" class="onboard-input" value="15000" min="5000" step="500" required>
-                  </div>
-                  <div class="onboard-field">
-                    <label for="onboard-menu-quota">Kuota H-1</label>
-                    <input type="number" id="onboard-menu-quota" class="onboard-input" value="30" min="5" max="150">
-                  </div>
-                </div>
-                <div class="onboard-field-row">
-                  <div class="onboard-field">
-                    <label for="onboard-menu-calories">Kalori</label>
-                    <input type="text" id="onboard-menu-calories" class="onboard-input" value="400 kkal">
-                  </div>
-                  <div class="onboard-field">
-                    <label for="onboard-menu-protein">Protein</label>
-                    <input type="text" id="onboard-menu-protein" class="onboard-input" value="16g">
-                  </div>
-                </div>
-                <button type="submit" class="btn btn-primary" style="width:100%; margin-top:6px;">
-                  ✅ Aktifkan &amp; Onboard Tenant Baru
-                </button>
-              </div>
-            </div>
+        <!-- Summary Strip -->
+        <div class="verify-summary-grid">
+          <div class="verify-stat-pill pending">
+            <span class="verify-stat-label">⏳ Menunggu Verifikasi</span>
+            <strong class="verify-stat-num">${pendingApps.length}</strong>
           </div>
-        </form>
-
-        <!-- Newly Onboarded Tenants Summary -->
-        <div class="onboarded-list-box">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-            <strong style="font-size:0.9rem;">📋 Mitra Baru Ter-onboard (${onboarded.length})</strong>
-            <span style="font-size:0.78rem; color:var(--text-muted);">Akun di bawah langsung aktif di portal <code>login-mitra.html</code> &amp; katalog Pelanggan.</span>
+          <div class="verify-stat-pill approved">
+            <span class="verify-stat-label">✅ Disetujui &amp; Aktif</span>
+            <strong class="verify-stat-num">${approvedApps.length}</strong>
           </div>
-          ${onboarded.length === 0 ? `
-            <div style="font-size:0.82rem; color:var(--text-muted);">
-              Belum ada tenant baru yang ditambahkan pada sesi ini. Gunakan tombol <strong>Isi Contoh Tenant Baru</strong> atau isi form di atas.
-            </div>
-          ` : `
-            <div class="onboarded-cards">
-              ${onboarded.map(acc => `
-                <div class="onboarded-mini-card">
-                  <div>
-                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                      <strong>${acc.name}</strong>
-                      <span class="tag tag-success">${acc.merchantId}</span>
-                      <span class="tag tag-warning">🎁 Voucher Rp5.000 Aktif</span>
-                    </div>
-                    <div style="font-size:0.77rem; color:var(--text-muted); margin-top:2px;">${acc.subtitle}</div>
-                    <div style="font-size:0.77rem; margin-top:4px;">
-                      📧 <code>${acc.email}</code> &bull; 🔑 <code>${acc.password}</code>
-                    </div>
-                  </div>
-                  <button type="button" class="btn btn-sm btn-outline" onclick="window.bekalAuth.logout('login-mitra.html')">
-                    Uji Login Mitra &rarr;
-                  </button>
-                </div>
-              `).join('')}
-            </div>
-          `}
+          <div class="verify-stat-pill rejected">
+            <span class="verify-stat-label">❌ Ditolak / Revisi</span>
+            <strong class="verify-stat-num">${rejectedApps.length}</strong>
+          </div>
         </div>
+
+        <!-- Filter Tabs -->
+        <div class="verify-tabs" role="tablist" aria-label="Filter status verifikasi">
+          <button type="button" class="verify-tab-btn ${activeFilter === 'PENDING_VERIFICATION' ? 'active' : ''}" onclick="window.adminCtrl.setVerificationFilter('PENDING_VERIFICATION')">
+            Menunggu (${pendingApps.length})
+          </button>
+          <button type="button" class="verify-tab-btn ${activeFilter === 'APPROVED' ? 'active' : ''}" onclick="window.adminCtrl.setVerificationFilter('APPROVED')">
+            Disetujui (${approvedApps.length})
+          </button>
+          <button type="button" class="verify-tab-btn ${activeFilter === 'REJECTED' ? 'active' : ''}" onclick="window.adminCtrl.setVerificationFilter('REJECTED')">
+            Ditolak (${rejectedApps.length})
+          </button>
+          <button type="button" class="verify-tab-btn ${activeFilter === 'ALL' ? 'active' : ''}" onclick="window.adminCtrl.setVerificationFilter('ALL')">
+            Semua (${apps.length})
+          </button>
+        </div>
+
+        <div id="verification-error" class="auth-error-box" role="alert"></div>
+
+        <!-- Applications List -->
+        ${filteredApps.length === 0 ? `
+          <div class="verify-empty-state">
+            <div style="font-size:1.6rem; margin-bottom:6px;">📭</div>
+            <strong>Tidak ada pengajuan ${entity === 'customer' ? 'pelanggan' : 'mitra tenant'} pada tab ini.</strong>
+            <p style="font-size:0.82rem; color:var(--text-muted); margin-top:4px;">
+              Calon ${entity === 'customer' ? 'orang tua siswa' : 'mitra UMKM'} dapat mendaftar mandiri lewat halaman
+              <a href="${registerLink}" style="font-weight:700; color:#4F46E5;">${entity === 'customer' ? 'Registrasi Mandiri Pelanggan' : 'Registrasi Mandiri Mitra'}</a>.
+            </p>
+          </div>
+        ` : `
+          <div class="verify-apps-list">
+            ${entity === 'customer'
+              ? this._renderCustomerVerifyCards(filteredApps, statusMetaMap, getSchoolName)
+              : this._renderTenantVerifyCards(filteredApps, statusMetaMap, getRouteName)}
+          </div>
+        `}
       </section>
     `;
   }
 
-  scrollToOnboarding() {
-    const el = document.getElementById('admin-onboarding-section');
+  _renderTenantVerifyCards(filteredApps, statusMetaMap, getRouteName) {
+    return filteredApps.map(app => {
+      const meta = statusMetaMap[app.status] || statusMetaMap.PENDING_VERIFICATION;
+      const isPending = app.status === 'PENDING_VERIFICATION';
+      return `
+        <article class="verify-app-card ${meta.cardCls}" id="verify-card-${this.escapeHtml(app.id)}">
+          <div class="verify-app-header">
+            <div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <h4 class="verify-app-title">${this.escapeHtml(app.name)}</h4>
+                <span class="verify-app-code">${this.escapeHtml(app.id)}</span>
+                <span class="tag ${meta.tagCls}">${meta.label}</span>
+                ${app.approvedTenantId ? `<span class="tag tag-info">ID Aktif: ${this.escapeHtml(app.approvedTenantId)}</span>` : ''}
+              </div>
+              <div class="verify-app-sub">
+                Pemilik: <strong>${this.escapeHtml(app.owner)}</strong> &bull;
+                Diajukan: ${this.escapeHtml(app.submittedAtLabel || '-')}
+              </div>
+            </div>
+            ${app.status === 'APPROVED' ? `
+              <button type="button" class="btn btn-sm btn-outline" onclick="window.bekalAuth.logout('login-mitra.html')">
+                Uji Login Mitra &rarr;
+              </button>
+            ` : ''}
+          </div>
+
+          <div class="verify-detail-grid">
+            <div class="verify-detail-col">
+              <div class="verify-col-title">🏪 Profil Usaha &amp; Koridor</div>
+              <dl class="verify-dl">
+                <dt>No. WhatsApp</dt><dd>${this.escapeHtml(app.phone)}</dd>
+                <dt>Kapasitas/Hari</dt><dd>${app.prepCapacityDaily || 40} porsi</dd>
+                <dt>Koridor</dt><dd>${this.escapeHtml(getRouteName(app.routeId))}</dd>
+                <dt>Titik Drop &amp; Go</dt><dd>${this.escapeHtml(app.dropPointName)}</dd>
+                <dt>Spesialisasi</dt><dd>${this.escapeHtml(app.specialty)}</dd>
+              </dl>
+            </div>
+
+            <div class="verify-detail-col">
+              <div class="verify-col-title">🔐 Akun Login &amp; Settlement</div>
+              <dl class="verify-dl">
+                <dt>Email Login</dt><dd><code>${this.escapeHtml(app.email)}</code></dd>
+                <dt>Rekening Bank</dt><dd>${this.escapeHtml(app.bankInfo)}</dd>
+                <dt>Deklarasi Dapur</dt>
+                <dd>${app.hygieneDeclared ? '✅ Higienis & Food-Grade (Disetujui Tenant)' : '⚠️ Belum disetujui'}</dd>
+                <dt>Deklarasi Scanner</dt>
+                <dd>${app.qrScannerReady ? '✅ Siap Scan QR & Cut-off 21.00' : '⚠️ Belum disetujui'}</dd>
+              </dl>
+            </div>
+
+            <div class="verify-detail-col">
+              <div class="verify-col-title">🍱 Menu Pertama H-1</div>
+              <dl class="verify-dl">
+                <dt>Nama Menu</dt><dd><strong>${this.escapeHtml(app.menuName)}</strong></dd>
+                <dt>Kategori</dt><dd>${this.escapeHtml(app.menuCategory)}</dd>
+                <dt>Harga / Kuota</dt><dd>Rp${(app.menuPrice || 0).toLocaleString('id-ID')} &bull; ${app.menuQuota || 0} porsi/hari</dd>
+                <dt>Nutrisi</dt><dd>${this.escapeHtml(app.menuCalories || '-')} &bull; Protein ${this.escapeHtml(app.menuProtein || '-')}</dd>
+                <dt>Deskripsi</dt><dd>${this.escapeHtml(app.menuDesc || '-')}</dd>
+              </dl>
+            </div>
+          </div>
+
+          ${isPending ? `
+            <div class="verify-action-panel">
+              <div class="verify-checklist-box">
+                <div style="font-size:0.78rem; font-weight:800; color:var(--text-main); margin-bottom:6px;">
+                  Checklist Verifikasi Platform Admin (wajib dicentang sebelum menyetujui):
+                </div>
+                <label>
+                  <input type="checkbox" class="verify-check-${this.escapeHtml(app.id)}">
+                  Identitas pemilik, nomor WhatsApp, dan email login valid
+                </label>
+                <label>
+                  <input type="checkbox" class="verify-check-${this.escapeHtml(app.id)}">
+                  Titik serah terima Drop &amp; Go sesuai koridor rute Sidoarjo
+                </label>
+                <label>
+                  <input type="checkbox" class="verify-check-${this.escapeHtml(app.id)}">
+                  Rekening pencairan &amp; katalog menu awal layak tayang
+                </label>
+              </div>
+
+              <div class="verify-note-box">
+                <label for="verify-note-${this.escapeHtml(app.id)}">
+                  Catatan Verifikasi (opsional saat setuju, <strong>wajib</strong> saat menolak):
+                </label>
+                <textarea id="verify-note-${this.escapeHtml(app.id)}" class="onboard-input" rows="2" placeholder="cth: Data lengkap & lokasi booth sesuai / Mohon perbaiki nomor rekening BCA..."></textarea>
+                <div class="verify-btn-row">
+                  <button type="button" class="btn btn-sm verify-btn-reject" onclick="window.adminCtrl.rejectTenant('${this.escapeHtml(app.id)}')">
+                    ❌ Tolak Pengajuan
+                  </button>
+                  <button type="button" class="btn btn-sm btn-primary" onclick="window.adminCtrl.approveTenant('${this.escapeHtml(app.id)}')">
+                    ✅ Setujui &amp; Aktifkan Tenant
+                  </button>
+                </div>
+              </div>
+            </div>
+          ` : `
+            <div class="verify-review-footer ${meta.cardCls}">
+              <div>
+                <strong>Ditinjau oleh:</strong> ${this.escapeHtml(app.reviewedBy || 'Platform Admin')}
+                &bull; ${this.escapeHtml(app.reviewedAtLabel || '-')}
+              </div>
+              <div style="margin-top:3px;">
+                <strong>Catatan:</strong> ${this.escapeHtml(app.reviewNote || '-')}
+              </div>
+            </div>
+          `}
+        </article>
+      `;
+    }).join('');
+  }
+
+  _renderCustomerVerifyCards(filteredApps, statusMetaMap, getSchoolName) {
+    return filteredApps.map(app => {
+      const meta = statusMetaMap[app.status] || statusMetaMap.PENDING_VERIFICATION;
+      const isPending = app.status === 'PENDING_VERIFICATION';
+      const deliveryLabel = app.preferredDeliveryMode === 'BULK_SCHOOL'
+        ? '🏫 Bulk School Drop-Off'
+        : '🚗 Drop & Go Drive-Thru';
+      return `
+        <article class="verify-app-card ${meta.cardCls}" id="verify-card-${this.escapeHtml(app.id)}">
+          <div class="verify-app-header">
+            <div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <h4 class="verify-app-title">${this.escapeHtml(app.name)}</h4>
+                <span class="verify-app-code">${this.escapeHtml(app.id)}</span>
+                <span class="tag ${meta.tagCls}">${meta.label}</span>
+              </div>
+              <div class="verify-app-sub">
+                Orang Tua dari <strong>${this.escapeHtml(app.childName)}</strong> &bull;
+                Diajukan: ${this.escapeHtml(app.submittedAtLabel || '-')}
+              </div>
+            </div>
+            ${app.status === 'APPROVED' ? `
+              <button type="button" class="btn btn-sm btn-outline" onclick="window.bekalAuth.logout('login-pelanggan.html')">
+                Uji Login Pelanggan &rarr;
+              </button>
+            ` : ''}
+          </div>
+
+          <div class="verify-detail-grid">
+            <div class="verify-detail-col">
+              <div class="verify-col-title">👤 Data Orang Tua</div>
+              <dl class="verify-dl">
+                <dt>Nama Lengkap</dt><dd><strong>${this.escapeHtml(app.name)}</strong></dd>
+                <dt>No. WhatsApp</dt><dd>${this.escapeHtml(app.phone)}</dd>
+                <dt>Email Login</dt><dd><code>${this.escapeHtml(app.email)}</code></dd>
+              </dl>
+            </div>
+
+            <div class="verify-detail-col">
+              <div class="verify-col-title">🎒 Siswa &amp; Sekolah</div>
+              <dl class="verify-dl">
+                <dt>Nama / Kelas</dt><dd><strong>${this.escapeHtml(app.childName)}</strong></dd>
+                <dt>Sekolah Tujuan</dt><dd>${this.escapeHtml(getSchoolName(app.defaultSchoolId))}</dd>
+                <dt>Preferensi</dt><dd>${deliveryLabel}</dd>
+              </dl>
+            </div>
+
+            <div class="verify-detail-col">
+              <div class="verify-col-title">📝 Catatan &amp; Persetujuan</div>
+              <dl class="verify-dl">
+                <dt>Alergi / Catatan</dt><dd>${this.escapeHtml(app.allergyNote || 'Tidak ada catatan khusus')}</dd>
+                <dt>Syarat Layanan</dt><dd>${app.termsAgreed ? '✅ Disetujui Calon Pelanggan' : '⚠️ Belum disetujui'}</dd>
+                <dt>Saldo Awal</dt><dd>Rp0 (BekalWallet siap Top Up)</dd>
+              </dl>
+            </div>
+          </div>
+
+          ${isPending ? `
+            <div class="verify-action-panel">
+              <div class="verify-checklist-box">
+                <div style="font-size:0.78rem; font-weight:800; color:var(--text-main); margin-bottom:6px;">
+                  Checklist Verifikasi Platform Admin (wajib dicentang sebelum menyetujui):
+                </div>
+                <label>
+                  <input type="checkbox" class="verify-check-${this.escapeHtml(app.id)}">
+                  Nama orang tua, nomor WhatsApp, dan email login valid
+                </label>
+                <label>
+                  <input type="checkbox" class="verify-check-${this.escapeHtml(app.id)}">
+                  Data siswa &amp; sekolah tujuan termasuk dalam layanan Bekal Go Sidoarjo
+                </label>
+                <label>
+                  <input type="checkbox" class="verify-check-${this.escapeHtml(app.id)}">
+                  Akun bebas duplikasi dan siap diaktifkan untuk Pre-Order H-1
+                </label>
+              </div>
+
+              <div class="verify-note-box">
+                <label for="verify-note-${this.escapeHtml(app.id)}">
+                  Catatan Verifikasi (opsional saat setuju, <strong>wajib</strong> saat menolak):
+                </label>
+                <textarea id="verify-note-${this.escapeHtml(app.id)}" class="onboard-input" rows="2" placeholder="cth: Data siswa sesuai / Mohon lengkapi nama kelas anak..."></textarea>
+                <div class="verify-btn-row">
+                  <button type="button" class="btn btn-sm verify-btn-reject" onclick="window.adminCtrl.rejectCustomer('${this.escapeHtml(app.id)}')">
+                    ❌ Tolak Pengajuan
+                  </button>
+                  <button type="button" class="btn btn-sm btn-primary" onclick="window.adminCtrl.approveCustomer('${this.escapeHtml(app.id)}')">
+                    ✅ Setujui &amp; Aktifkan Pelanggan
+                  </button>
+                </div>
+              </div>
+            </div>
+          ` : `
+            <div class="verify-review-footer ${meta.cardCls}">
+              <div>
+                <strong>Ditinjau oleh:</strong> ${this.escapeHtml(app.reviewedBy || 'Platform Admin')}
+                &bull; ${this.escapeHtml(app.reviewedAtLabel || '-')}
+              </div>
+              <div style="margin-top:3px;">
+                <strong>Catatan:</strong> ${this.escapeHtml(app.reviewNote || '-')}
+              </div>
+            </div>
+          `}
+        </article>
+      `;
+    }).join('');
+  }
+
+  setVerificationEntity(entity) {
+    this.verificationEntity = entity === 'customer' ? 'customer' : 'tenant';
+    this.verificationFilter = 'PENDING_VERIFICATION';
+    this.render();
+  }
+
+  setVerificationFilter(filter) {
+    this.verificationFilter = filter;
+    this.render();
+  }
+
+  scrollToVerification() {
+    const el = document.getElementById('admin-verification-section');
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      const firstInput = document.getElementById('onboard-name');
-      if (firstInput) setTimeout(() => firstInput.focus(), 300);
     }
   }
 
-  fillOnboardingSample() {
-    const state = window.bekalStore.getState();
-    const count = (state.onboardedMerchantAccounts || []).length;
-    const suffix = count === 0 ? '' : String(count + 1);
-
-    const setVal = (id, val) => {
-      const el = document.getElementById(id);
-      if (el) el.value = val;
-    };
-
-    setVal('onboard-name', count === 0 ? 'Warung Nasi Pecel Bu Tin' : `Dapur Sarapan Berkah ${suffix}`);
-    setVal('onboard-owner', count === 0 ? 'Ibu Tin Kartini' : `Ibu Ratna ${suffix}`);
-    setVal('onboard-phone', '0812-5544-3322');
-    setVal('onboard-capacity', '45');
-    setVal('onboard-route', 'ROUTE_A');
-    setVal('onboard-droppoint', 'Booth Drop & Go Taman Pinang B-2');
-    setVal('onboard-specialty', 'Nasi Pecel Madiun & Ayam Suwir Sehat');
-    setVal('onboard-email', count === 0 ? 'pecel.butin@mitra.bekalgo.id' : `mitra.baru${suffix}@mitra.bekalgo.id`);
-    setVal('onboard-password', 'mitra123');
-    setVal('onboard-bank', 'BCA 018-555-7788 a/n Tin Kartini');
-    setVal('onboard-menu-name', count === 0 ? 'Nasi Pecel Komplit Ayam Suwir + Telur' : `Paket Nasi Kuning Sehat ${suffix}`);
-    setVal('onboard-menu-category', 'Nasi Tradisional');
-    setVal('onboard-menu-price', '15000');
-    setVal('onboard-menu-quota', '30');
-    setVal('onboard-menu-calories', '400 kkal');
-    setVal('onboard-menu-protein', '16g');
-
-    const errBox = document.getElementById('onboarding-error');
+  approveTenant(applicationId) {
+    const errBox = document.getElementById('verification-error');
     if (errBox) errBox.style.display = 'none';
-  }
 
-  submitTenantOnboarding(event) {
-    if (event) event.preventDefault();
-    const getVal = id => {
-      const el = document.getElementById(id);
-      return el ? el.value : '';
-    };
+    const checkboxes = document.querySelectorAll(`.verify-check-${CSS.escape(applicationId)}`);
+    const allChecked = checkboxes.length === 0 || Array.from(checkboxes).every(cb => cb.checked);
+    if (!allChecked) {
+      if (errBox) {
+        errBox.style.display = 'block';
+        errBox.textContent = '⚠️ Mohon centang seluruh checklist verifikasi Platform Admin sebelum menyetujui pengajuan.';
+        errBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      return;
+    }
 
-    const payload = {
-      name: getVal('onboard-name'),
-      owner: getVal('onboard-owner'),
-      phone: getVal('onboard-phone'),
-      prepCapacityDaily: getVal('onboard-capacity'),
-      routeId: getVal('onboard-route'),
-      dropPointName: getVal('onboard-droppoint'),
-      specialty: getVal('onboard-specialty'),
-      email: getVal('onboard-email'),
-      password: getVal('onboard-password'),
-      bankInfo: getVal('onboard-bank'),
-      menuName: getVal('onboard-menu-name'),
-      menuCategory: getVal('onboard-menu-category'),
-      menuPrice: getVal('onboard-menu-price'),
-      menuQuota: getVal('onboard-menu-quota'),
-      menuCalories: getVal('onboard-menu-calories'),
-      menuProtein: getVal('onboard-menu-protein')
-    };
+    const noteEl = document.getElementById(`verify-note-${applicationId}`);
+    const note = noteEl ? noteEl.value : '';
+    const state = window.bekalStore.getState();
+    const verifierName = (state.currentUser && state.currentUser.name) || 'Platform Admin';
 
-    const res = window.bekalStore.onboardNewTenant(payload);
-    const errBox = document.getElementById('onboarding-error');
-
+    const res = window.bekalStore.verifyTenantApplication(applicationId, { note, verifierName });
     if (!res.ok) {
       if (errBox) {
         errBox.style.display = 'block';
@@ -508,13 +669,13 @@ class AdminController {
     if (window.soundFx) window.soundFx.playSuccess();
     if (window.bekalCrm) {
       window.bekalCrm.showPushPopup(
-        `🆕 Tenant ${res.tenant.name} (${res.tenant.id}) Aktif!`,
-        `Akun login ${res.account.email} & Voucher Cashback Rp5.000 transaksi pertama otomatis diaktifkan.`,
+        `✅ Tenant ${res.tenant.name} (${res.tenant.id}) Terverifikasi!`,
+        `Akun ${res.account.email} kini aktif untuk login dan Voucher Cashback Rp5.000 otomatis diaktifkan.`,
         'voucher'
       );
     }
     if (window.app) {
-      window.app.showToast(`Onboarding berhasil! ${res.tenant.name} siap berjualan.`, 'success');
+      window.app.showToast(`Verifikasi disetujui! ${res.tenant.name} (${res.tenant.id}) resmi aktif.`, 'success');
     }
 
     this.render();
@@ -522,17 +683,116 @@ class AdminController {
     if (window.merchantCtrl) window.merchantCtrl.render();
   }
 
-  toggleSimulation(isPostCutoff) {
-    window.bekalStore.toggleSimulationCutoff(isPostCutoff);
+  rejectTenant(applicationId) {
+    const errBox = document.getElementById('verification-error');
+    if (errBox) errBox.style.display = 'none';
+
+    const noteEl = document.getElementById(`verify-note-${applicationId}`);
+    const note = noteEl ? noteEl.value : '';
+    const state = window.bekalStore.getState();
+    const verifierName = (state.currentUser && state.currentUser.name) || 'Platform Admin';
+
+    const res = window.bekalStore.rejectTenantApplication(applicationId, { note, verifierName });
+    if (!res.ok) {
+      if (errBox) {
+        errBox.style.display = 'block';
+        errBox.textContent = '⚠️ ' + res.error;
+        errBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      if (noteEl) noteEl.focus();
+      return;
+    }
+
+    if (window.app) {
+      window.app.showToast(`Pengajuan ${res.application.name} ditolak dengan catatan alasan.`, 'warning');
+    }
     this.render();
-    if (window.customerCtrl) window.customerCtrl.setupCountdown();
-    window.app.updateSimRibbon();
-    window.app.showToast(
-      isPostCutoff 
-        ? 'Cut-off diaktifkan! Pemesanan esok pagi sekarang DITUTUP (Post 21:00).' 
-        : 'Pre-order dibuka kembali! Pelanggan dapat memesan makanan (Pre 21:00).', 
-      isPostCutoff ? 'warning' : 'success'
-    );
+  }
+
+  approveCustomer(applicationId) {
+    const errBox = document.getElementById('verification-error');
+    if (errBox) errBox.style.display = 'none';
+
+    const checkboxes = document.querySelectorAll(`.verify-check-${CSS.escape(applicationId)}`);
+    const allChecked = checkboxes.length === 0 || Array.from(checkboxes).every(cb => cb.checked);
+    if (!allChecked) {
+      if (errBox) {
+        errBox.style.display = 'block';
+        errBox.textContent = '⚠️ Mohon centang seluruh checklist verifikasi Platform Admin sebelum menyetujui akun pelanggan.';
+        errBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      return;
+    }
+
+    const noteEl = document.getElementById(`verify-note-${applicationId}`);
+    const note = noteEl ? noteEl.value : '';
+    const state = window.bekalStore.getState();
+    const verifierName = (state.currentUser && state.currentUser.name) || 'Platform Admin';
+
+    const res = window.bekalStore.verifyCustomerApplication(applicationId, { note, verifierName });
+    if (!res.ok) {
+      if (errBox) {
+        errBox.style.display = 'block';
+        errBox.textContent = '⚠️ ' + res.error;
+      }
+      return;
+    }
+
+    if (window.soundFx) window.soundFx.playSuccess();
+    if (window.app) {
+      window.app.showToast(`Verifikasi pelanggan disetujui! ${res.customer.name} (${res.account.email}) siap login.`, 'success');
+    }
+    this.render();
+  }
+
+  rejectCustomer(applicationId) {
+    const errBox = document.getElementById('verification-error');
+    if (errBox) errBox.style.display = 'none';
+
+    const noteEl = document.getElementById(`verify-note-${applicationId}`);
+    const note = noteEl ? noteEl.value : '';
+    const state = window.bekalStore.getState();
+    const verifierName = (state.currentUser && state.currentUser.name) || 'Platform Admin';
+
+    const res = window.bekalStore.rejectCustomerApplication(applicationId, { note, verifierName });
+    if (!res.ok) {
+      if (errBox) {
+        errBox.style.display = 'block';
+        errBox.textContent = '⚠️ ' + res.error;
+        errBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      if (noteEl) noteEl.focus();
+      return;
+    }
+
+    if (window.app) {
+      window.app.showToast(`Pengajuan pelanggan ${res.application.name} ditolak dengan catatan alasan.`, 'warning');
+    }
+    this.render();
+  }
+
+  setTimeMode(mode) {
+    window.bekalStore.setTimeMode(mode);
+    const status = window.bekalStore.getCutoffStatus();
+    if (window.app) {
+      window.app.lastObservedPostCutoff = status.isPostCutoff;
+      window.app.updateSimRibbon();
+    }
+    this.render();
+    if (window.customerCtrl) {
+      window.customerCtrl.setupCountdown();
+      window.customerCtrl.render();
+    }
+    const msgMap = {
+      REALTIME: `Mode Real-Time aktif (${status.clock.formattedTime} — ${status.isPostCutoff ? 'Setelah Cut-Off 21:00' : 'Pre-Order Terbuka'}).`,
+      SIMULATED_PRE: 'Simulasi Uji Buka aktif — Pelanggan dapat memesan makanan.',
+      SIMULATED_POST: 'Simulasi Uji Tutup aktif — Pemesanan esok pagi ditutup.'
+    };
+    window.app.showToast(msgMap[mode] || msgMap.REALTIME, status.isPostCutoff ? 'warning' : 'success');
+  }
+
+  toggleSimulation(isPostCutoff) {
+    this.setTimeMode(isPostCutoff ? 'SIMULATED_POST' : 'SIMULATED_PRE');
   }
 
   exportSchoolManifest() {

@@ -7,6 +7,8 @@ class BekalGoApp {
   constructor() {
     this.currentRole = 'customer'; // 'customer' | 'merchant' | 'admin'
     this.session = null;
+    this.clockTimer = null;
+    this.lastObservedPostCutoff = null;
   }
 
   init() {
@@ -42,6 +44,7 @@ class BekalGoApp {
 
     this.activateAuthenticatedView(this.currentRole);
     this.updateSimRibbon();
+    this.startRealtimeClock();
     this.updateHeaderProfile();
   }
 
@@ -70,6 +73,34 @@ class BekalGoApp {
           </tr>
         `);
       });
+    });
+
+    const pendingCustApps = ((window.bekalStore && window.bekalStore.getState().customerApplications) || [])
+      .filter(a => a.status === 'PENDING_VERIFICATION');
+    pendingCustApps.forEach(app => {
+      rows.push(`
+        <tr style="background:#ECFDF5;">
+          <td><span class="tag tag-warning">⏳ Pelanggan Pending</span></td>
+          <td><strong>${app.name}</strong><div style="font-size:0.74rem; color:var(--text-muted);">${app.childName} • ${app.id} (Self-Registration)</div></td>
+          <td><code>${app.email}</code></td>
+          <td><code>${app.password}</code></td>
+          <td><a href="login-admin.html" style="font-weight:700; color:#4338CA; text-decoration:none;">Verifikasi di Admin &rarr;</a></td>
+        </tr>
+      `);
+    });
+
+    const pendingApps = ((window.bekalStore && window.bekalStore.getState().tenantApplications) || [])
+      .filter(a => a.status === 'PENDING_VERIFICATION');
+    pendingApps.forEach(app => {
+      rows.push(`
+        <tr style="background:#FFFBEB;">
+          <td><span class="tag tag-warning">⏳ Mitra Pending</span></td>
+          <td><strong>${app.name}</strong><div style="font-size:0.74rem; color:var(--text-muted);">${app.owner} • ${app.id} (Self-Registration)</div></td>
+          <td><code>${app.email}</code></td>
+          <td><code>${app.password}</code></td>
+          <td><a href="login-admin.html" style="font-weight:700; color:#4338CA; text-decoration:none;">Verifikasi di Admin &rarr;</a></td>
+        </tr>
+      `);
     });
 
     tbody.innerHTML = rows.join('');
@@ -201,35 +232,104 @@ class BekalGoApp {
     }
   }
 
+  startRealtimeClock() {
+    if (this.clockTimer) clearInterval(this.clockTimer);
+    const initialStatus = window.bekalStore.getCutoffStatus();
+    this.lastObservedPostCutoff = initialStatus.isPostCutoff;
+
+    this.clockTimer = setInterval(() => {
+      const status = window.bekalStore.getCutoffStatus();
+      this.updateSimRibbon();
+
+      const adminClockEl = document.getElementById('admin-realtime-clock');
+      const adminStatusEl = document.getElementById('admin-cutoff-status');
+      if (adminClockEl) {
+        adminClockEl.textContent = status.clock.formattedTime;
+      }
+      if (adminStatusEl) {
+        adminStatusEl.textContent = status.isPostCutoff
+          ? '🔴 Lewat Cut-Off 21:00 (Ditutup)'
+          : '🟢 Pre-Order H-1 Terbuka';
+      }
+
+      // Detect automatic crossing of 21:00:00 or 00:00:00 in real-time
+      if (this.lastObservedPostCutoff !== status.isPostCutoff) {
+        this.lastObservedPostCutoff = status.isPostCutoff;
+        if (window.customerCtrl) {
+          window.customerCtrl.setupCountdown();
+          window.customerCtrl.render();
+        }
+        if (window.adminCtrl && this.currentRole === 'admin') {
+          window.adminCtrl.render();
+        }
+        if (status.isRealtime) {
+          this.showToast(
+            status.isPostCutoff
+              ? '⏰ Jam menunjukkan 21:00 WIB! Pre-Order H-1 resmi ditutup otomatis.'
+              : '⏰ Hari baru dimulai! Pre-Order H-1 kini dibuka kembali secara real-time.',
+            status.isPostCutoff ? 'warning' : 'success'
+          );
+        }
+      }
+    }, 1000);
+  }
+
   updateSimRibbon() {
-    const state = window.bekalStore.getState();
+    const status = window.bekalStore.getCutoffStatus();
     const badge = document.getElementById('sim-cutoff-badge');
+    const rtBtn = document.getElementById('btn-ribbon-realtime');
     if (!badge) return;
 
-    if (state.systemSettings.isSimulatedPostCutoff) {
+    const modeTag = status.isRealtime
+      ? 'REAL-TIME'
+      : (status.timeMode === 'SIMULATED_POST' ? 'SIMULASI TUTUP' : 'SIMULASI BUKA');
+
+    if (status.isPostCutoff) {
       badge.className = 'sim-badge active-closed';
-      badge.innerHTML = `<span class="pulse-dot"></span> 21:05 WIB (SETELAH CUT-OFF - PESANAN DITUTUP)`;
+      badge.innerHTML = `<span class="pulse-dot"></span> ${status.clock.formattedTime} &bull; ${modeTag} (CUT-OFF 21:00 - PESANAN DITUTUP)`;
     } else {
       badge.className = 'sim-badge active-open';
-      badge.innerHTML = `<span class="pulse-dot"></span> 19:45 WIB (SEBELUM CUT-OFF - PRE-ORDER H-1 TERBUKA)`;
+      badge.innerHTML = `<span class="pulse-dot"></span> ${status.clock.formattedTime} &bull; ${modeTag} (PRE-ORDER H-1 TERBUKA)`;
+    }
+
+    if (rtBtn) {
+      rtBtn.style.background = status.isRealtime ? 'rgba(16, 185, 129, 0.35)' : '';
+      rtBtn.style.borderColor = status.isRealtime ? '#34D399' : '';
     }
   }
 
-  quickToggleCutoff() {
-    const state = window.bekalStore.getState();
-    const nextState = !state.systemSettings.isSimulatedPostCutoff;
-    window.bekalStore.toggleSimulationCutoff(nextState);
-    if (window.adminCtrl) window.adminCtrl.render();
+  setRealtimeMode() {
+    window.bekalStore.setTimeMode('REALTIME');
+    const status = window.bekalStore.getCutoffStatus();
+    this.lastObservedPostCutoff = status.isPostCutoff;
+    if (window.adminCtrl && this.currentRole === 'admin') window.adminCtrl.render();
     if (window.customerCtrl) {
       window.customerCtrl.setupCountdown();
       window.customerCtrl.render();
     }
     this.updateSimRibbon();
     this.showToast(
-      nextState 
-        ? 'Cut-Off diaktifkan (Jam 21:05 WIB) - Pemesanan besok ditutup!' 
-        : 'Pre-Order dibuka (Jam 19:45 WIB) - Orang tua dapat memesan!', 
-      nextState ? 'warning' : 'success'
+      `Mode Waktu Real-Time aktif (${status.clock.formattedTime} — ${status.isPostCutoff ? 'Setelah Cut-Off 21:00' : 'Pre-Order Terbuka'}).`,
+      status.isPostCutoff ? 'warning' : 'success'
+    );
+  }
+
+  quickToggleCutoff() {
+    const status = window.bekalStore.getCutoffStatus();
+    const nextIsPost = !status.isPostCutoff;
+    window.bekalStore.setTimeMode(nextIsPost ? 'SIMULATED_POST' : 'SIMULATED_PRE');
+    this.lastObservedPostCutoff = nextIsPost;
+    if (window.adminCtrl && this.currentRole === 'admin') window.adminCtrl.render();
+    if (window.customerCtrl) {
+      window.customerCtrl.setupCountdown();
+      window.customerCtrl.render();
+    }
+    this.updateSimRibbon();
+    this.showToast(
+      nextIsPost
+        ? 'Simulasi Post-Cutoff aktif — Pemesanan besok ditutup untuk pengujian!'
+        : 'Simulasi Pre-Cutoff aktif — Orang tua dapat memesan untuk pengujian!',
+      nextIsPost ? 'warning' : 'success'
     );
   }
 

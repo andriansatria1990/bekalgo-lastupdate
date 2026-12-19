@@ -13,6 +13,14 @@ class CustomerController {
   }
 
   init() {
+    const state = window.bekalStore.getState();
+    const user = state.currentUser || {};
+    if (user.defaultSchoolId && (state.schools || []).some(s => s.id === user.defaultSchoolId)) {
+      this.selectedSchool = user.defaultSchoolId;
+    }
+    if (user.preferredDeliveryMode === 'BULK_SCHOOL' || user.preferredDeliveryMode === 'DROP_AND_GO') {
+      this.deliveryMode = user.preferredDeliveryMode;
+    }
     this.setupCountdown();
     this.render();
   }
@@ -20,38 +28,36 @@ class CustomerController {
   setupCountdown() {
     if (this.countdownTimer) clearInterval(this.countdownTimer);
 
+    const formatDuration = (ms) => {
+      const totalSecs = Math.max(0, Math.floor(ms / 1000));
+      const h = String(Math.floor(totalSecs / 3600) % 24).padStart(2, '0');
+      const m = String(Math.floor((totalSecs % 3600) / 60)).padStart(2, '0');
+      const s = String(totalSecs % 60).padStart(2, '0');
+      return `${h}:${m}:${s}`;
+    };
+
     const updateTimer = () => {
-      const state = window.bekalStore.getState();
+      const status = window.bekalStore.getCutoffStatus();
       const digitsEl = document.getElementById('customer-countdown-digits');
       const labelEl = document.getElementById('customer-countdown-label');
       if (!digitsEl || !labelEl) return;
 
-      if (state.systemSettings.isSimulatedPostCutoff) {
+      if (status.isPostCutoff) {
         digitsEl.textContent = '00:00:00';
         digitsEl.classList.add('cutoff-warning-closed');
-        labelEl.textContent = 'CUT-OFF 21.00 AKTIF (PESANAN BESOK DITUTUP)';
+        const reopenStr = formatDuration(status.msUntilReopen);
+        labelEl.textContent = status.isRealtime
+          ? `CUT-OFF 21.00 WIB AKTIF (${status.clock.formattedTime}) • BUKA LAGI DLM ${reopenStr}`
+          : `SIMULASI CUT-OFF 21.00 AKTIF (PESANAN BESOK DITUTUP)`;
         return;
       }
 
       digitsEl.classList.remove('cutoff-warning-closed');
-      labelEl.textContent = 'SISA WAKTU PRE-ORDER H-1 (CUT-OFF 21.00 WIB):';
+      labelEl.textContent = status.isRealtime
+        ? `JAM ${status.clock.formattedTime} • SISA WAKTU PRE-ORDER H-1 (CUT-OFF 21.00 WIB):`
+        : `MODE SIMULASI BUKA • SISA WAKTU MENUJU CUT-OFF 21.00 WIB:`;
 
-      const now = new Date();
-      const cutoff = new Date();
-      cutoff.setHours(21, 0, 0, 0);
-
-      let diff = cutoff - now;
-      if (diff < 0) {
-        // Next day cutoff
-        cutoff.setDate(cutoff.getDate() + 1);
-        diff = cutoff - now;
-      }
-
-      const hours = String(Math.floor((diff / (1000 * 60 * 60)) % 24)).padStart(2, '0');
-      const mins = String(Math.floor((diff / (1000 * 60)) % 60)).padStart(2, '0');
-      const secs = String(Math.floor((diff / 1000) % 60)).padStart(2, '0');
-
-      digitsEl.textContent = `${hours}:${mins}:${secs}`;
+      digitsEl.textContent = formatDuration(status.msUntilCutoff);
     };
 
     updateTimer();
@@ -74,6 +80,7 @@ class CustomerController {
 
     // Active customer orders
     const myOrders = state.orders.filter(o => o.customerPhone === state.currentUser.phone);
+    const cutoffStatus = window.bekalStore.getCutoffStatus(state);
 
     container.innerHTML = `
       <div class="customer-layout">
@@ -329,7 +336,7 @@ class CustomerController {
             <button class="btn-checkout" 
                     onclick="window.customerCtrl.checkout()"
                     ${this.cart.length === 0 ? 'disabled' : ''}>
-              Konfirmasi Pre-Order H-1
+              ${cutoffStatus.isPostCutoff ? '⛔ Tutup (Lewat Cut-Off 21.00 WIB)' : 'Konfirmasi Pre-Order H-1'}
             </button>
           </div>
         </div>
@@ -558,10 +565,11 @@ class CustomerController {
 
   checkout() {
     const state = window.bekalStore.getState();
+    const cutoffStatus = window.bekalStore.getCutoffStatus(state);
 
-    // Check cut-off logic
-    if (state.systemSettings.isSimulatedPostCutoff) {
-      window.app.showToast('Pemesanan untuk besok sudah ditutup (Cut-off 21.00 telah lewat)! Silakan atur simulasi di status bar.', 'error');
+    // Check real-time or simulated cut-off logic
+    if (cutoffStatus.isPostCutoff) {
+      window.app.showToast(`Pemesanan untuk besok sudah ditutup (Cut-off 21.00 WIB telah lewat — sekarang ${cutoffStatus.clock.formattedTime})!`, 'error');
       return;
     }
 
