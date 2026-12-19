@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Registrasi Mandiri Pelanggan (Orang Tua) - Bekal Go</title>
+  <meta name="description" content="Halaman pendaftaran mandiri Pelanggan & Orang Tua Siswa Bekal Go. Pengajuan akun diverifikasi oleh Platform Admin sebelum diaktifkan.">
+  <link rel="icon" type="image/jpeg" href="assets/logo.jpg">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/auth.css">
+</head>
+<body class="auth-page auth-theme-customer">
+
+  <header class="auth-topbar">
+    <a href="index.html" class="auth-topbar-brand">
+      <img src="assets/logo.jpg" alt="Bekal Go Logo">
+      <div>
+        <strong>Bekal Go</strong>
+        <div style="font-size: 0.72rem; color: var(--text-muted);">Registrasi Mandiri Pelanggan &amp; Orang Tua</div>
+      </div>
+    </a>
+
+    <nav class="auth-topbar-links" aria-label="Navigasi Portal Login">
+      <a href="index.html" class="auth-switch-pill">🏠 Gerbang</a>
+      <a href="login-pelanggan.html" class="auth-switch-pill">👨‍👩‍👧 Pelanggan</a>
+      <a href="register-pelanggan.html" class="auth-switch-pill active">📝 Daftar Pelanggan</a>
+      <a href="login-mitra.html" class="auth-switch-pill">🍳 Mitra</a>
+      <a href="register-mitra.html" class="auth-switch-pill">📝 Daftar Mitra</a>
+      <a href="login-admin.html" class="auth-switch-pill">🛡️ Admin</a>
+    </nav>
+  </header>
+
+  <main class="reg-page-shell">
+    <!-- Hero Banner -->
+    <section class="reg-hero">
+      <div>
+        <div class="auth-role-chip">📝 SELF-REGISTRATION PELANGGAN (ORANG TUA)</div>
+        <h1>Daftar Mandiri Akun Orang Tua Bekal Go</h1>
+        <p>
+          Daftarkan data orang tua, siswa, dan sekolah tujuan Anda secara mandiri.
+          Setelah dikirim, <strong>Platform Admin hanya bertugas memverifikasi &amp; menyetujui</strong> akun Anda agar siap digunakan untuk Pre-Order H-1!
+        </p>
+      </div>
+      <div class="reg-flow-steps" aria-label="Alur Onboarding Pelanggan">
+        <div class="reg-flow-step active">
+          <span>1</span>
+          <div>
+            <strong>Daftar Mandiri</strong>
+            <small>Isi data orang tua &amp; siswa</small>
+          </div>
+        </div>
+        <div class="reg-flow-arrow">&rarr;</div>
+        <div class="reg-flow-step">
+          <span>2</span>
+          <div>
+            <strong>Verifikasi Admin</strong>
+            <small>Platform Admin tinjau &amp; setujui</small>
+          </div>
+        </div>
+        <div class="reg-flow-arrow">&rarr;</div>
+        <div class="reg-flow-step">
+          <span>3</span>
+          <div>
+            <strong>Akun Aktif</strong>
+            <small>Top up BekalWallet &amp; pesan H-1</small>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Registration Form Card -->
+    <section class="auth-card reg-form-card">
+      <div id="cust-reg-form-wrap">
+        <div class="reg-card-top">
+          <div>
+            <h2>Formulir Pendaftaran Pelanggan Baru</h2>
+            <p>Semua kolom bertanda <strong>*</strong> wajib diisi oleh calon pelanggan (orang tua siswa).</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="btn-cust-fill-sample" class="btn-auth-outline">
+              ⚡ Isi Data Contoh
+            </button>
+            <a href="#cek-status" class="btn-auth-outline">
+              🔎 Cek Status Pendaftaran
+            </a>
+          </div>
+        </div>
+
+        <div id="cust-reg-error" class="auth-error-box" style="margin-bottom: 16px;" role="alert"></div>
+
+        <form id="customer-register-form" class="reg-form" novalidate>
+          <div class="reg-steps-grid cols-2">
+
+            <!-- Step 1: Data Orang Tua & Siswa -->
+            <div class="reg-step-box">
+              <div class="reg-step-title"><span>1</span> Data Orang Tua &amp; Siswa</div>
+              <div class="reg-fields">
+                <div class="auth-field">
+                  <label for="cust-name">Nama Lengkap Orang Tua / Wali *</label>
+                  <input type="text" id="cust-name" class="auth-input" placeholder="cth: Bpk. Hendra Wijaya" required>
+                </div>
+                <div class="reg-field-row">
+                  <div class="auth-field">
+                    <label for="cust-phone">No. WhatsApp Aktif *</label>
+                    <input type="text" id="cust-phone" class="auth-input" placeholder="0812-xxxx-xxxx" required>
+                  </div>
+                  <div class="auth-field">
+                    <label for="cust-child">Nama &amp; Kelas Siswa *</label>
+                    <input type="text" id="cust-child" class="auth-input" placeholder="cth: Alya (Kelas 4C)" required>
+                  </div>
+                </div>
+                <div class="auth-field">
+                  <label for="cust-school">Sekolah Tujuan Anak *</label>
+                  <select id="cust-school" class="auth-input"></select>
+                </div>
+                <div class="auth-field">
+                  <label for="cust-delivery-mode">Preferensi Pengambilan Bekal</label>
+                  <select id="cust-delivery-mode" class="auth-input">
+                    <option value="DROP_AND_GO">🚗 Drop &amp; Go Drive-Thru (Ambil di booth pagi)</option>
+                    <option value="BULK_SCHOOL">🏫 Bulk School Drop-Off (Kirim kolektif ke pos sekolah)</option>
+                  </select>
+                </div>
+                <div class="auth-field">
+                  <label for="cust-allergy">Catatan Alergi / Preferensi Makanan (Opsional)</label>
+                  <textarea id="cust-allergy" class="auth-input" rows="2" placeholder="cth: Tidak pedas, alergi kacang/seafood..."></textarea>
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 2: Akun Login & Konfirmasi -->
+            <div class="reg-step-box">
+              <div class="reg-step-title"><span>2</span> Akun Login &amp; Konfirmasi</div>
+              <div class="reg-fields">
+                <div class="auth-field">
+                  <label for="cust-email">Email Login Pelanggan *</label>
+                  <input type="email" id="cust-email" class="auth-input" placeholder="cth: hendra.wijaya@bekalgo.id" required autocomplete="email">
+                </div>
+                <div class="auth-field">
+                  <label for="cust-password">Buat Kata Sandi * (min. 6 karakter)</label>
+                  <div class="auth-input-wrap">
+                    <input type="password" id="cust-password" class="auth-input" placeholder="Buat kata sandi login" required minlength="6" style="padding-right: 110px;">
+                    <button type="button" id="cust-toggle-password" class="btn-toggle-pass">👁️ Lihat</button>
+                  </div>
+                </div>
+                <div class="auth-field">
+                  <label for="cust-password-confirm">Konfirmasi Kata Sandi *</label>
+                  <input type="password" id="cust-password-confirm" class="auth-input" placeholder="Ulangi kata sandi" required minlength="6">
+                </div>
+
+                <div class="reg-declaration-box">
+                  <div class="reg-decl-title">Persetujuan Layanan Bekal Go:</div>
+                  <label>
+                    <input type="checkbox" id="cust-terms" required>
+                    <span>Saya memahami aturan pemesanan <strong>Pre-Order H-1 sebelum 21.00 WIB</strong>, pembayaran melalui dompet internal <strong>BekalWallet</strong>, dan bahwa akun baru aktif setelah diverifikasi Platform Admin.</span>
+                  </label>
+                  <label class="muted">
+                    <input type="checkbox" checked disabled>
+                    <span>Saldo awal BekalWallet Rp0 — Anda dapat melakukan Top Up QRIS / VA segera setelah akun terverifikasi.</span>
+                  </label>
+                </div>
+
+                <button type="submit" class="btn-auth-submit" style="margin-top: 6px;">
+                  📨 Kirim Pengajuan untuk Verifikasi Admin &rarr;
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </form>
+      </div>
+
+      <!-- Success Confirmation Panel -->
+      <div id="cust-reg-success-panel" class="reg-success-panel" style="display: none;"></div>
+    </section>
+
+    <!-- Status Verification Tracker -->
+    <section id="cek-status" class="auth-card reg-status-card" aria-label="Cek Status Verifikasi Pelanggan">
+      <div class="reg-card-top">
+        <div>
+          <h3>🔎 Cek Status Verifikasi Pendaftaran Pelanggan</h3>
+          <p>Pantau apakah pengajuan akun Anda sedang menunggu verifikasi, sudah disetujui, atau perlu diperbaiki.</p>
+        </div>
+        <form id="cust-status-check-form" class="reg-status-search">
+          <input type="text" id="cust-status-check-email" class="auth-input" placeholder="Cari email / nama orang tua / siswa / nomor...">
+          <button type="submit" class="btn-auth-submit" style="width: auto; white-space: nowrap;">Cek Status</button>
+        </form>
+      </div>
+
+      <div id="cust-status-check-results" class="reg-status-list"></div>
+    </section>
+  </main>
+
+  <script src="js/state.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      window.bekalAuth.initCustomerRegisterPage();
+    });
+  </script>
+</body>
+</html>

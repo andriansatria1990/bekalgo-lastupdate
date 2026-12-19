@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Registrasi Mandiri Mitra Tenant (UMKM) - Bekal Go</title>
+  <meta name="description" content="Halaman pendaftaran mandiri Mitra Tenant UMKM Bekal Go. Pengajuan diverifikasi oleh Platform Admin sebelum akun & menu diaktifkan.">
+  <link rel="icon" type="image/jpeg" href="assets/logo.jpg">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/auth.css">
+</head>
+<body class="auth-page auth-theme-merchant">
+
+  <header class="auth-topbar">
+    <a href="index.html" class="auth-topbar-brand">
+      <img src="assets/logo.jpg" alt="Bekal Go Logo">
+      <div>
+        <strong>Bekal Go</strong>
+        <div style="font-size: 0.72rem; color: var(--text-muted);">Registrasi Mandiri Mitra Tenant UMKM</div>
+      </div>
+    </a>
+
+    <nav class="auth-topbar-links" aria-label="Navigasi Portal Login">
+      <a href="index.html" class="auth-switch-pill">🏠 Gerbang</a>
+      <a href="login-pelanggan.html" class="auth-switch-pill">👨‍👩‍👧 Pelanggan</a>
+      <a href="register-pelanggan.html" class="auth-switch-pill">📝 Daftar Pelanggan</a>
+      <a href="login-mitra.html" class="auth-switch-pill">🍳 Mitra</a>
+      <a href="register-mitra.html" class="auth-switch-pill active">📝 Daftar Mitra</a>
+      <a href="login-admin.html" class="auth-switch-pill">🛡️ Admin</a>
+    </nav>
+  </header>
+
+  <main class="reg-page-shell">
+    <!-- Hero Banner -->
+    <section class="reg-hero">
+      <div>
+        <div class="auth-role-chip">📝 SELF-REGISTRATION MITRA UMKM</div>
+        <h1>Daftar Mandiri Sebagai Mitra Tenant Bekal Go</h1>
+        <p>
+          Lengkapi profil dapur UMKM, akun login, rekening pencairan, serta menu pertama Anda secara mandiri.
+          Setelah dikirim, <strong>Platform Admin hanya bertugas memverifikasi &amp; menyetujui</strong> pengajuan Anda agar langsung aktif!
+        </p>
+      </div>
+      <div class="reg-flow-steps" aria-label="Alur Onboarding Tenant">
+        <div class="reg-flow-step active">
+          <span>1</span>
+          <div>
+            <strong>Daftar Mandiri</strong>
+            <small>Tenant isi data &amp; menu awal</small>
+          </div>
+        </div>
+        <div class="reg-flow-arrow">&rarr;</div>
+        <div class="reg-flow-step">
+          <span>2</span>
+          <div>
+            <strong>Verifikasi Admin</strong>
+            <small>Platform Admin tinjau &amp; setujui</small>
+          </div>
+        </div>
+        <div class="reg-flow-arrow">&rarr;</div>
+        <div class="reg-flow-step">
+          <span>3</span>
+          <div>
+            <strong>Akun Aktif</strong>
+            <small>Voucher Rp5.000 otomatis aktif</small>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Registration Form Card -->
+    <section class="auth-card reg-form-card">
+      <div id="reg-form-wrap">
+        <div class="reg-card-top">
+          <div>
+            <h2>Formulir Pendaftaran Mitra Tenant Baru</h2>
+            <p>Semua kolom bertanda <strong>*</strong> wajib diisi oleh calon mitra sebelum dikirim ke antrean verifikasi.</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="btn-reg-fill-sample" class="btn-auth-outline">
+              ⚡ Isi Data Contoh
+            </button>
+            <a href="#cek-status" class="btn-auth-outline">
+              🔎 Cek Status Pendaftaran
+            </a>
+          </div>
+        </div>
+
+        <div id="reg-error" class="auth-error-box" style="margin-bottom: 16px;" role="alert"></div>
+
+        <form id="tenant-register-form" class="reg-form" novalidate>
+          <div class="reg-steps-grid">
+
+            <!-- Step 1: Profil Usaha & Koridor -->
+            <div class="reg-step-box">
+              <div class="reg-step-title"><span>1</span> Profil Usaha &amp; Koridor</div>
+              <div class="reg-fields">
+                <div class="auth-field">
+                  <label for="reg-name">Nama Gerai UMKM *</label>
+                  <input type="text" id="reg-name" class="auth-input" placeholder="cth: Soto Ayam Cak Budi" required>
+                </div>
+                <div class="auth-field">
+                  <label for="reg-owner">Nama Pemilik / PIC *</label>
+                  <input type="text" id="reg-owner" class="auth-input" placeholder="cth: Budi Santoso" required>
+                </div>
+                <div class="reg-field-row">
+                  <div class="auth-field">
+                    <label for="reg-phone">No. WhatsApp *</label>
+                    <input type="text" id="reg-phone" class="auth-input" placeholder="0813-xxxx-xxxx" required>
+                  </div>
+                  <div class="auth-field">
+                    <label for="reg-capacity">Kapasitas/Hari</label>
+                    <input type="number" id="reg-capacity" class="auth-input" value="40" min="10" max="200">
+                  </div>
+                </div>
+                <div class="auth-field">
+                  <label for="reg-route">Koridor Rute Drop &amp; Go *</label>
+                  <select id="reg-route" class="auth-input"></select>
+                </div>
+                <div class="auth-field">
+                  <label for="reg-droppoint">Titik Serah Terima Drop &amp; Go</label>
+                  <input type="text" id="reg-droppoint" class="auth-input" placeholder="cth: Booth Kahuripan C-1">
+                </div>
+                <div class="auth-field">
+                  <label for="reg-specialty">Spesialisasi Sarapan</label>
+                  <input type="text" id="reg-specialty" class="auth-input" placeholder="cth: Soto Ayam Kuah Bening &amp; Telur">
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 2: Akun Login & Settlement -->
+            <div class="reg-step-box">
+              <div class="reg-step-title"><span>2</span> Akun Login &amp; Rekening</div>
+              <div class="reg-fields">
+                <div class="auth-field">
+                  <label for="reg-email">Email Login Mitra *</label>
+                  <input type="email" id="reg-email" class="auth-input" placeholder="cth: nama.gerai@mitra.bekalgo.id" required autocomplete="email">
+                </div>
+                <div class="auth-field">
+                  <label for="reg-password">Buat Kata Sandi * (min. 6 karakter)</label>
+                  <div class="auth-input-wrap">
+                    <input type="password" id="reg-password" class="auth-input" placeholder="Buat kata sandi login" required minlength="6" style="padding-right: 110px;">
+                    <button type="button" id="reg-toggle-password" class="btn-toggle-pass">👁️ Lihat</button>
+                  </div>
+                </div>
+                <div class="auth-field">
+                  <label for="reg-password-confirm">Konfirmasi Kata Sandi *</label>
+                  <input type="password" id="reg-password-confirm" class="auth-input" placeholder="Ulangi kata sandi" required minlength="6">
+                </div>
+                <div class="auth-field">
+                  <label for="reg-bank">Rekening Pencairan Settlement *</label>
+                  <input type="text" id="reg-bank" class="auth-input" placeholder="cth: Mandiri 141-00-xxxx a/n Budi Santoso" required>
+                </div>
+
+                <div class="reg-declaration-box">
+                  <div class="reg-decl-title">Pernyataan Kesiapan Mandiri Mitra:</div>
+                  <label>
+                    <input type="checkbox" id="reg-hygiene" required>
+                    <span>Dapur higienis, halal, dan menggunakan kemasan food-grade aman untuk siswa.</span>
+                  </label>
+                  <label>
+                    <input type="checkbox" id="reg-qr-ready" required>
+                    <span>Siap menggunakan QR Scanner Drop &amp; Go dan mengikuti cut-off H-1 jam 21.00 WIB.</span>
+                  </label>
+                  <label class="muted">
+                    <input type="checkbox" checked disabled>
+                    <span>Otomatis berhak Voucher Cashback Rp5.000 (<code>BEKALFIRST5K</code>) setelah diverifikasi.</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 3: Menu Pertama -->
+            <div class="reg-step-box">
+              <div class="reg-step-title"><span>3</span> Katalog Menu Pertama</div>
+              <div class="reg-fields">
+                <div class="auth-field">
+                  <label for="reg-menu-name">Nama Menu Pre-Order H-1 *</label>
+                  <input type="text" id="reg-menu-name" class="auth-input" placeholder="cth: Soto Ayam Kuah Hangat + Telur" required>
+                </div>
+                <div class="auth-field">
+                  <label for="reg-menu-category">Kategori Menu</label>
+                  <select id="reg-menu-category" class="auth-input">
+                    <option value="Nasi Tradisional">Nasi Tradisional</option>
+                    <option value="Roti & Susu">Roti &amp; Susu</option>
+                    <option value="Bubur Sehat">Bubur Sehat</option>
+                    <option value="Bento Sehat">Bento Sehat</option>
+                    <option value="Pelengkap">Pelengkap</option>
+                  </select>
+                </div>
+                <div class="reg-field-row">
+                  <div class="auth-field">
+                    <label for="reg-menu-price">Harga (Rp) *</label>
+                    <input type="number" id="reg-menu-price" class="auth-input" value="15000" min="5000" step="500" required>
+                  </div>
+                  <div class="auth-field">
+                    <label for="reg-menu-quota">Kuota H-1</label>
+                    <input type="number" id="reg-menu-quota" class="auth-input" value="30" min="5" max="150">
+                  </div>
+                </div>
+                <div class="reg-field-row">
+                  <div class="auth-field">
+                    <label for="reg-menu-calories">Estimasi Kalori</label>
+                    <input type="text" id="reg-menu-calories" class="auth-input" value="390 kkal">
+                  </div>
+                  <div class="auth-field">
+                    <label for="reg-menu-protein">Protein</label>
+                    <input type="text" id="reg-menu-protein" class="auth-input" value="15g">
+                  </div>
+                </div>
+                <div class="auth-field">
+                  <label for="reg-menu-desc">Deskripsi Singkat Menu</label>
+                  <textarea id="reg-menu-desc" class="auth-input" rows="2" placeholder="Ceritakan bahan & keunggulan menu sarapan untuk anak sekolah..."></textarea>
+                </div>
+                <button type="submit" class="btn-auth-submit" style="margin-top: 6px;">
+                  📨 Kirim Pengajuan untuk Verifikasi Admin &rarr;
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </form>
+      </div>
+
+      <!-- Success Confirmation Panel -->
+      <div id="reg-success-panel" class="reg-success-panel" style="display: none;"></div>
+    </section>
+
+    <!-- Status Verification Tracker -->
+    <section id="cek-status" class="auth-card reg-status-card" aria-label="Cek Status Verifikasi Tenant">
+      <div class="reg-card-top">
+        <div>
+          <h3>🔎 Cek Status Verifikasi Pendaftaran</h3>
+          <p>Pantau apakah pengajuan gerai Anda sedang menunggu tinjauan, sudah disetujui, atau memerlukan perbaikan.</p>
+        </div>
+        <form id="status-check-form" class="reg-status-search">
+          <input type="text" id="status-check-email" class="auth-input" placeholder="Cari email / nomor pengajuan / nama gerai...">
+          <button type="submit" class="btn-auth-submit" style="width: auto; white-space: nowrap;">Cek Status</button>
+        </form>
+      </div>
+
+      <div id="status-check-results" class="reg-status-list"></div>
+    </section>
+  </main>
+
+  <script src="js/state.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      window.bekalAuth.initTenantRegisterPage();
+    });
+  </script>
+</body>
+</html>

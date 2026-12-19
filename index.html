@@ -49,9 +49,14 @@
             <div>🔑 Sandi: <code>password123</code></div>
           </div>
         </div>
-        <a href="login-pelanggan.html" class="btn-portal-link">
-          Buka Login Pelanggan &rarr;
-        </a>
+        <div class="portal-card-actions">
+          <a href="login-pelanggan.html" class="btn-portal-link">
+            Buka Login Pelanggan &rarr;
+          </a>
+          <a href="register-pelanggan.html" class="btn-portal-link-secondary">
+            📝 Daftar Pelanggan Baru (Registrasi Mandiri)
+          </a>
+        </div>
       </article>
 
       <!-- Card 2: Mitra Tenant -->
@@ -68,9 +73,14 @@
             <div>🔑 Sandi: <code>mitra123</code></div>
           </div>
         </div>
-        <a href="login-mitra.html" class="btn-portal-link">
-          Buka Login Mitra Tenant &rarr;
-        </a>
+        <div class="portal-card-actions">
+          <a href="login-mitra.html" class="btn-portal-link">
+            Buka Login Mitra Tenant &rarr;
+          </a>
+          <a href="register-mitra.html" class="btn-portal-link-secondary">
+            📝 Daftar Mitra Baru (Registrasi Mandiri)
+          </a>
+        </div>
       </article>
 
       <!-- Card 3: Platform Admin -->
@@ -79,7 +89,7 @@
           <div class="portal-icon-box">🛡️</div>
           <h2>Platform Admin</h2>
           <p>
-            Pusat kendali simulasi cut-off 21.00 WIB, koordinasi logistik Bulk School Drop-Off, pemantauan koridor, dan analitik pendapatan agregator.
+            Pusat kendali simulasi cut-off 21.00 WIB, verifikasi pendaftaran mitra baru, koordinasi logistik Bulk School Drop-Off, dan analitik pendapatan agregator.
           </p>
           <div class="portal-demo-preview">
             <strong>Contoh Email Percobaan:</strong>
@@ -121,18 +131,21 @@
        ========================================================= -->
   <div id="app-shell" style="display: none; flex-direction: column; min-height: 100vh;">
 
-    <!-- Simulation Status Bar (System Clock & Cut-off Live Testing) -->
-    <aside class="sim-ribbon" aria-label="Simulasi Waktu Sistem">
+    <!-- Real-Time System Clock & Cut-off Status Bar -->
+    <aside class="sim-ribbon" aria-label="Waktu Real-Time Sistem">
       <div class="sim-ribbon-content">
-        <span style="font-weight: 700; color: #94A3B8;">⏰ WAKTU SISTEM BEKAL GO:</span>
+        <span style="font-weight: 700; color: #94A3B8;">⏰ WAKTU REAL-TIME BEKAL GO:</span>
         <div id="sim-cutoff-badge" class="sim-badge active-open">
-          <span class="pulse-dot"></span> 19:45 WIB (SEBELUM CUT-OFF - PRE-ORDER H-1 TERBUKA)
+          <span class="pulse-dot"></span> Memuat jam real-time...
         </div>
       </div>
       <div class="sim-controls">
-        <span style="color: #94A3B8; font-size: 0.75rem;">Uji Alur Cut-Off 21.00:</span>
+        <span style="color: #94A3B8; font-size: 0.75rem;">Mode Waktu:</span>
+        <button id="btn-ribbon-realtime" class="btn-sim" onclick="window.app.setRealtimeMode()">
+          ⏱️ Real-Time
+        </button>
         <button class="btn-sim" onclick="window.app.quickToggleCutoff()">
-          ⚡ Toggle Simulasi Sebelum / Sesudah 21.00
+          ⚡ Uji Simulasi Cut-Off
         </button>
       </div>
     </aside>
