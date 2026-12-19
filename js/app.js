@@ -17,11 +17,12 @@ class BekalGoApp {
     const gatewayEl = document.getElementById('auth-gateway');
     const appShellEl = document.getElementById('app-shell');
 
-    // If not authenticated, render the Role Login Gateway
+    // If not authenticated, render the Role Login Gateway & start live WIB clock
     if (!this.session) {
       if (gatewayEl) gatewayEl.style.display = 'block';
       if (appShellEl) appShellEl.style.display = 'none';
       this.renderGatewayTrialTable();
+      this.startRealtimeClock();
       return;
     }
 
@@ -232,19 +233,30 @@ class BekalGoApp {
     }
   }
 
+  updateGatewayClock() {
+    const el = document.getElementById('gateway-realtime-clock');
+    if (!el || !window.bekalStore) return;
+    const status = window.bekalStore.getCutoffStatus();
+    const dotClass = status.isPostCutoff ? 'is-closed' : 'is-open';
+    const stateLabel = status.isPostCutoff ? 'Cut-Off 21.00 Aktif' : 'Pre-Order H-1 Terbuka';
+    el.innerHTML = `<span class="live-clock-dot ${dotClass}"></span> <strong>${status.clock.formattedFull}</strong> &bull; ${stateLabel}`;
+  }
+
   startRealtimeClock() {
     if (this.clockTimer) clearInterval(this.clockTimer);
     const initialStatus = window.bekalStore.getCutoffStatus();
     this.lastObservedPostCutoff = initialStatus.isPostCutoff;
+    this.updateGatewayClock();
 
     this.clockTimer = setInterval(() => {
       const status = window.bekalStore.getCutoffStatus();
+      this.updateGatewayClock();
       this.updateSimRibbon();
 
       const adminClockEl = document.getElementById('admin-realtime-clock');
       const adminStatusEl = document.getElementById('admin-cutoff-status');
       if (adminClockEl) {
-        adminClockEl.textContent = status.clock.formattedTime;
+        adminClockEl.textContent = status.clock.formattedFull;
       }
       if (adminStatusEl) {
         adminStatusEl.textContent = status.isPostCutoff
@@ -286,10 +298,10 @@ class BekalGoApp {
 
     if (status.isPostCutoff) {
       badge.className = 'sim-badge active-closed';
-      badge.innerHTML = `<span class="pulse-dot"></span> ${status.clock.formattedTime} &bull; ${modeTag} (CUT-OFF 21:00 - PESANAN DITUTUP)`;
+      badge.innerHTML = `<span class="pulse-dot"></span> ${status.clock.formattedFull} &bull; ${modeTag} (CUT-OFF 21:00 - PESANAN DITUTUP)`;
     } else {
       badge.className = 'sim-badge active-open';
-      badge.innerHTML = `<span class="pulse-dot"></span> ${status.clock.formattedTime} &bull; ${modeTag} (PRE-ORDER H-1 TERBUKA)`;
+      badge.innerHTML = `<span class="pulse-dot"></span> ${status.clock.formattedFull} &bull; ${modeTag} (PRE-ORDER H-1 TERBUKA)`;
     }
 
     if (rtBtn) {

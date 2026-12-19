@@ -5,6 +5,105 @@
 
 const STORAGE_KEY = 'BEKAL_GO_STATE_V1';
 
+// Real-Time WIB (Asia/Jakarta) Date/Time Helpers
+function getWibDatePartsHelper(date = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Jakarta',
+      hour12: false,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      weekday: 'long'
+    }).formatToParts(date);
+
+    const map = {};
+    parts.forEach(p => { map[p.type] = p.value; });
+    const year = parseInt(map.year, 10);
+    const month = parseInt(map.month, 10);
+    const day = parseInt(map.day, 10);
+    const hours = parseInt(map.hour, 10) % 24;
+    const minutes = parseInt(map.minute, 10);
+    const seconds = parseInt(map.second, 10);
+
+    const hh = String(hours).padStart(2, '0');
+    const mm = String(minutes).padStart(2, '0');
+    const ss = String(seconds).padStart(2, '0');
+    const dd = String(day).padStart(2, '0');
+    const mo = String(month).padStart(2, '0');
+
+    const dayNameMap = {
+      Sunday: 'Minggu',
+      Monday: 'Senin',
+      Tuesday: 'Selasa',
+      Wednesday: 'Rabu',
+      Thursday: 'Kamis',
+      Friday: 'Jumat',
+      Saturday: 'Sabtu'
+    };
+    const monthShortId = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const weekdayId = dayNameMap[map.weekday] || map.weekday || '';
+    const formattedDateLong = `${weekdayId ? weekdayId + ', ' : ''}${dd} ${monthShortId[month - 1] || mo} ${year}`;
+
+    return {
+      year,
+      month,
+      day,
+      hours,
+      minutes,
+      seconds,
+      weekday: weekdayId,
+      isoDate: `${year}-${mo}-${dd}`,
+      formattedTime: `${hh}:${mm}:${ss} WIB`,
+      formattedShort: `${hh}:${mm} WIB`,
+      formattedDate: `${dd}/${mo}/${year}`,
+      formattedDateLong,
+      formattedFull: `${formattedDateLong} • ${hh}:${mm}:${ss} WIB`
+    };
+  } catch (e) {
+    const year = date.getFullYear();
+    const month = date.getMonth() + 1;
+    const day = date.getDate();
+    const hours = date.getHours();
+    const minutes = date.getMinutes();
+    const seconds = date.getSeconds();
+    const hh = String(hours).padStart(2, '0');
+    const mm = String(minutes).padStart(2, '0');
+    const ss = String(seconds).padStart(2, '0');
+    const dd = String(day).padStart(2, '0');
+    const mo = String(month).padStart(2, '0');
+    return {
+      year,
+      month,
+      day,
+      hours,
+      minutes,
+      seconds,
+      weekday: '',
+      isoDate: `${year}-${mo}-${dd}`,
+      formattedTime: `${hh}:${mm}:${ss} WIB`,
+      formattedShort: `${hh}:${mm} WIB`,
+      formattedDate: `${dd}/${mo}/${year}`,
+      formattedDateLong: `${dd}/${mo}/${year}`,
+      formattedFull: `${dd}/${mo}/${year} • ${hh}:${mm}:${ss} WIB`
+    };
+  }
+}
+
+function getWibOffsetIsoHelper(daysOffset = 0, baseDate = new Date()) {
+  const shifted = new Date(baseDate.getTime() + (daysOffset * 86400000));
+  return getWibDatePartsHelper(shifted).isoDate;
+}
+
+const _NOW_WIB = getWibDatePartsHelper();
+const _TODAY_WIB_ISO = _NOW_WIB.isoDate;
+const _TOMORROW_WIB_ISO = getWibOffsetIsoHelper(1);
+const _YESTERDAY_WIB_ISO = getWibOffsetIsoHelper(-1);
+const _TODAY_COMPACT = _TODAY_WIB_ISO.replace(/-/g, '');
+
 // Initial Mock Data
 const DEFAULT_STATE = {
   // Current logged in role: 'customer' | 'merchant' | 'admin'
@@ -313,7 +412,7 @@ const DEFAULT_STATE = {
   orders: [
     {
       id: 'BKL-20261027-001',
-      dateFor: '2026-10-28', // Besok Pagi
+      dateFor: _TOMORROW_WIB_ISO, // Besok Pagi (Real-Time WIB)
       customerName: 'Ibu Sari Rahayu',
       customerPhone: '0812-3456-7890',
       childName: 'Kenzo (Kelas 3B)',
@@ -349,14 +448,14 @@ const DEFAULT_STATE = {
       totalPayment: 25000,
       paymentMethod: 'BEKAL_WALLET',
       status: 'READY_FOR_PICKUP', // 'PENDING_CUTOFF', 'READY_FOR_PICKUP', 'COMPLETED', 'CANCELLED'
-      createdAt: '2026-10-27T10:15:00',
+      createdAt: `${_TODAY_WIB_ISO}T10:15:00+07:00`,
       qrCodeData: 'BEKALGO-TICKET-001-SARI-KENZO',
       scannedAt: null,
       scannedByTenantId: null
     },
     {
       id: 'BKL-20261027-002',
-      dateFor: '2026-10-28',
+      dateFor: _TOMORROW_WIB_ISO,
       customerName: 'Bpk. Ahmad Fauzi',
       customerPhone: '0813-9988-7711',
       childName: 'Nadia (Kelas 5A)',
@@ -383,14 +482,14 @@ const DEFAULT_STATE = {
       totalPayment: 23000,
       paymentMethod: 'BEKAL_WALLET',
       status: 'READY_FOR_PICKUP',
-      createdAt: '2026-10-27T11:00:00',
+      createdAt: `${_TODAY_WIB_ISO}T11:00:00+07:00`,
       qrCodeData: 'BEKALGO-TICKET-002-AHMAD-NADIA',
       scannedAt: null,
       scannedByTenantId: null
     },
     {
       id: 'BKL-20261026-999',
-      dateFor: '2026-10-27',
+      dateFor: _TODAY_WIB_ISO,
       customerName: 'Ibu Sari Rahayu',
       customerPhone: '0812-3456-7890',
       childName: 'Kenzo (Kelas 3B)',
@@ -417,9 +516,9 @@ const DEFAULT_STATE = {
       totalPayment: 16000,
       paymentMethod: 'BEKAL_WALLET',
       status: 'COMPLETED',
-      createdAt: '2026-10-26T18:30:00',
+      createdAt: `${_YESTERDAY_WIB_ISO}T18:30:00+07:00`,
       qrCodeData: 'BEKALGO-TICKET-999-SARI-PAST',
-      scannedAt: '2026-10-27T06:22:15',
+      scannedAt: `${_TODAY_WIB_ISO}T06:22:15+07:00`,
       scannedByTenantId: 'T02'
     }
   ],
@@ -431,7 +530,7 @@ const DEFAULT_STATE = {
       type: 'TOPUP',
       amount: 100000,
       desc: 'Top Up BekalWallet via QRIS Mandiri',
-      timestamp: '2026-10-26 14:20 WIB',
+      timestamp: `${_YESTERDAY_WIB_ISO} 14:20 WIB`,
       status: 'SUCCESS'
     },
     {
@@ -439,7 +538,7 @@ const DEFAULT_STATE = {
       type: 'PAYMENT',
       amount: -16000,
       desc: 'Pembayaran Pre-Order BKL-20261026-999',
-      timestamp: '2026-10-26 18:30 WIB',
+      timestamp: `${_YESTERDAY_WIB_ISO} 18:30 WIB`,
       status: 'SUCCESS'
     },
     {
@@ -447,7 +546,7 @@ const DEFAULT_STATE = {
       type: 'TOPUP',
       amount: 75000,
       desc: 'Top Up BekalWallet via BCA Virtual Account',
-      timestamp: '2026-10-27 09:10 WIB',
+      timestamp: `${_TODAY_WIB_ISO} 09:10 WIB`,
       status: 'SUCCESS'
     },
     {
@@ -455,7 +554,7 @@ const DEFAULT_STATE = {
       type: 'PAYMENT',
       amount: -24000,
       desc: 'Pembayaran Pre-Order BKL-20261027-001',
-      timestamp: '2026-10-27 10:15 WIB',
+      timestamp: `${_TODAY_WIB_ISO} 10:15 WIB`,
       status: 'SUCCESS'
     }
   ],
@@ -472,7 +571,7 @@ const DEFAULT_STATE = {
       totalAmount: 95000, // Diskon dari 105.000
       discountLabel: 'Hemat 10% & Anti Lupa',
       status: 'ACTIVE',
-      nextScheduledDate: '2026-10-28',
+      nextScheduledDate: _TOMORROW_WIB_ISO,
       schoolName: 'SD Al-Falah Darussalam',
       autoDeduct: true
     }
@@ -515,10 +614,10 @@ const DEFAULT_STATE = {
   // Self-registered customer (parent) applications awaiting Platform Admin verification
   customerApplications: [
     {
-      id: 'CUST-APP-20261219-001',
+      id: `CUST-APP-${_TODAY_COMPACT}-001`,
       status: 'PENDING_VERIFICATION', // 'PENDING_VERIFICATION' | 'APPROVED' | 'REJECTED'
-      submittedAt: '2026-12-19T10:30:00.000Z',
-      submittedAtLabel: '19/12/2026 10:30 WIB',
+      submittedAt: new Date().toISOString(),
+      submittedAtLabel: `${_NOW_WIB.formattedDate} ${_NOW_WIB.formattedShort}`,
       reviewedAt: null,
       reviewedAtLabel: null,
       reviewedBy: null,
@@ -542,10 +641,10 @@ const DEFAULT_STATE = {
   // Self-registered tenant applications awaiting Platform Admin verification
   tenantApplications: [
     {
-      id: 'APP-20261219-001',
+      id: `APP-${_TODAY_COMPACT}-001`,
       status: 'PENDING_VERIFICATION', // 'PENDING_VERIFICATION' | 'APPROVED' | 'REJECTED'
-      submittedAt: '2026-12-19T09:15:00.000Z',
-      submittedAtLabel: '19/12/2026 09:15 WIB',
+      submittedAt: new Date().toISOString(),
+      submittedAtLabel: `${_NOW_WIB.formattedDate} ${_NOW_WIB.formattedShort}`,
       reviewedAt: null,
       reviewedAtLabel: null,
       reviewedBy: null,
@@ -621,8 +720,33 @@ class BekalGoStore {
           parsed.tenantApplications = JSON.parse(JSON.stringify(DEFAULT_STATE.tenantApplications))
             .filter(app => !alreadyOnboardedEmails.has((app.email || '').toLowerCase()));
         }
-        if (parsed.systemSettings && !parsed.systemSettings.timeMode) {
-          parsed.systemSettings.timeMode = 'REALTIME';
+        // Always boot strictly in REALTIME WIB mode on page load
+        if (!parsed.systemSettings) {
+          parsed.systemSettings = JSON.parse(JSON.stringify(DEFAULT_STATE.systemSettings));
+        }
+        parsed.systemSettings.timeMode = 'REALTIME';
+        parsed.systemSettings.isSimulatedPostCutoff = false;
+
+        // Refresh stale static sample dates in old localStorage snapshots to real-time WIB dates
+        if (Array.isArray(parsed.orders)) {
+          const todayIso = getWibOffsetIsoHelper(0);
+          const tomorrowIso = getWibOffsetIsoHelper(1);
+          parsed.orders.forEach(o => {
+            if ((o.id === 'BKL-20261027-001' || o.id === 'BKL-20261027-002') && o.dateFor === '2026-10-28') {
+              o.dateFor = tomorrowIso;
+            }
+            if (o.id === 'BKL-20261026-999' && o.dateFor === '2026-10-27') {
+              o.dateFor = todayIso;
+            }
+          });
+        }
+        if (Array.isArray(parsed.subscriptions)) {
+          const tomorrowIso = getWibOffsetIsoHelper(1);
+          parsed.subscriptions.forEach(sub => {
+            if (sub.id === 'SUB-01' && sub.nextScheduledDate === '2026-10-28') {
+              sub.nextScheduledDate = tomorrowIso;
+            }
+          });
         }
         if (Array.isArray(parsed.tenants)) {
           parsed.tenants.forEach(t => {
@@ -736,17 +860,18 @@ class BekalGoStore {
       if (activeCustomer) {
         activeCustomer.walletBalance = s.currentUser.walletBalance;
       }
+      const clock = this.getWibClockParts();
       s.walletHistory.unshift({
         id: 'WAL-' + Date.now(),
         type: 'TOPUP',
         amount: amount,
         desc: `Top Up BekalWallet via ${method}`,
-        timestamp: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB',
+        timestamp: `${clock.formattedDate} ${clock.formattedShort}`,
         status: 'SUCCESS'
       });
       s.systemLogs.unshift({
         id: 'LOG-' + Date.now(),
-        time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB',
+        time: clock.formattedShort,
         role: 'CUSTOMER',
         message: `${s.currentUser.name} melakukan Top Up saldo Rp${amount.toLocaleString('id-ID')} via ${method}`
       });
@@ -763,12 +888,13 @@ class BekalGoStore {
       }
       
       // Add wallet history
+      const clock = this.getWibClockParts();
       s.walletHistory.unshift({
         id: 'WAL-' + Date.now(),
         type: 'PAYMENT',
         amount: -orderData.totalPayment,
         desc: `Pemesanan Pre-Order Bekal Go (${orderData.id})`,
-        timestamp: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB',
+        timestamp: `${clock.formattedDate} ${clock.formattedShort}`,
         status: 'SUCCESS'
       });
 
@@ -792,7 +918,7 @@ class BekalGoStore {
       // Add system log
       s.systemLogs.unshift({
         id: 'LOG-' + Date.now(),
-        time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB',
+        time: clock.formattedShort,
         role: 'CUSTOMER',
         message: `Pesanan Baru: ${orderData.id} oleh ${orderData.customerName} (${orderData.items.length} menu)`
       });
@@ -827,7 +953,7 @@ class BekalGoStore {
 
         s.systemLogs.unshift({
           id: 'LOG-' + Date.now(),
-          time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB',
+          time: this.getWibClockParts().formattedShort,
           role: 'MERCHANT',
           message: `QR Scanned & Handed Over: Tiket ${matchedOrder.id} untuk ${matchedOrder.childName} berhasil dipindai tenant ${scannedByTenantId}`
         });
@@ -853,7 +979,7 @@ class BekalGoStore {
     if (!tenant) return null;
 
     if (!s.crmNotifications) s.crmNotifications = [];
-    const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+    const nowTime = this.getWibClockParts().formattedShort;
     const prevGmv = tenant.monthlyGmv || 0;
     const prevTx = tenant.monthlyTxCount || 0;
     const events = [];
@@ -940,7 +1066,7 @@ class BekalGoStore {
   pushTenantCrmNotification(tenantId, customNotif) {
     this.updateState(s => {
       if (!s.crmNotifications) s.crmNotifications = [];
-      const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+      const nowTime = this.getWibClockParts().formattedShort;
       s.crmNotifications.unshift({
         id: 'CRM-' + Date.now() + '-' + tenantId,
         tenantId,
@@ -1462,52 +1588,15 @@ class BekalGoStore {
   }
 
   getWibClockParts(date = new Date()) {
-    try {
-      const parts = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Asia/Jakarta',
-        hour12: false,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
-      }).formatToParts(date);
+    return getWibDatePartsHelper(date);
+  }
 
-      const map = {};
-      parts.forEach(p => { map[p.type] = p.value; });
-      const hours = parseInt(map.hour, 10) % 24;
-      const minutes = parseInt(map.minute, 10);
-      const seconds = parseInt(map.second, 10);
+  getWibTodayIso() {
+    return getWibOffsetIsoHelper(0);
+  }
 
-      const hh = String(hours).padStart(2, '0');
-      const mm = String(minutes).padStart(2, '0');
-      const ss = String(seconds).padStart(2, '0');
-
-      return {
-        hours,
-        minutes,
-        seconds,
-        formattedTime: `${hh}:${mm}:${ss} WIB`,
-        formattedShort: `${hh}:${mm} WIB`,
-        formattedDate: `${map.day}/${map.month}/${map.year}`
-      };
-    } catch (e) {
-      const hours = date.getHours();
-      const minutes = date.getMinutes();
-      const seconds = date.getSeconds();
-      const hh = String(hours).padStart(2, '0');
-      const mm = String(minutes).padStart(2, '0');
-      const ss = String(seconds).padStart(2, '0');
-      return {
-        hours,
-        minutes,
-        seconds,
-        formattedTime: `${hh}:${mm}:${ss} WIB`,
-        formattedShort: `${hh}:${mm} WIB`,
-        formattedDate: date.toLocaleDateString('id-ID')
-      };
-    }
+  getWibTomorrowIso() {
+    return getWibOffsetIsoHelper(1);
   }
 
   getCutoffStatus(stateRef = null, dateOverride = null) {

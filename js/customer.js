@@ -30,7 +30,7 @@ class CustomerController {
 
     const formatDuration = (ms) => {
       const totalSecs = Math.max(0, Math.floor(ms / 1000));
-      const h = String(Math.floor(totalSecs / 3600) % 24).padStart(2, '0');
+      const h = String(Math.floor(totalSecs / 3600)).padStart(2, '0');
       const m = String(Math.floor((totalSecs % 3600) / 60)).padStart(2, '0');
       const s = String(totalSecs % 60).padStart(2, '0');
       return `${h}:${m}:${s}`;
@@ -47,14 +47,14 @@ class CustomerController {
         digitsEl.classList.add('cutoff-warning-closed');
         const reopenStr = formatDuration(status.msUntilReopen);
         labelEl.textContent = status.isRealtime
-          ? `CUT-OFF 21.00 WIB AKTIF (${status.clock.formattedTime}) • BUKA LAGI DLM ${reopenStr}`
+          ? `${status.clock.formattedFull} • TUTUP (BUKA LAGI DLM ${reopenStr})`
           : `SIMULASI CUT-OFF 21.00 AKTIF (PESANAN BESOK DITUTUP)`;
         return;
       }
 
       digitsEl.classList.remove('cutoff-warning-closed');
       labelEl.textContent = status.isRealtime
-        ? `JAM ${status.clock.formattedTime} • SISA WAKTU PRE-ORDER H-1 (CUT-OFF 21.00 WIB):`
+        ? `${status.clock.formattedFull} • SISA WAKTU PRE-ORDER H-1:`
         : `MODE SIMULASI BUKA • SISA WAKTU MENUJU CUT-OFF 21.00 WIB:`;
 
       digitsEl.textContent = formatDuration(status.msUntilCutoff);
@@ -609,10 +609,12 @@ class CustomerController {
       };
     });
 
-    const newOrderId = 'BKL-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.floor(100 + Math.random() * 900);
+    const todayCompact = window.bekalStore.getWibTodayIso().replace(/-/g, '');
+    const tomorrowIso = window.bekalStore.getWibTomorrowIso();
+    const newOrderId = 'BKL-' + todayCompact + '-' + Math.floor(100 + Math.random() * 900);
     const orderData = {
       id: newOrderId,
-      dateFor: '2026-10-28',
+      dateFor: tomorrowIso,
       customerName: state.currentUser.name,
       customerPhone: state.currentUser.phone,
       childName: state.currentUser.childName,

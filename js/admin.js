@@ -69,7 +69,7 @@ class AdminController {
             <div class="sim-override-card">
               <div>
                 <div style="font-size: 0.72rem; text-transform: uppercase; color: #C7D2FE; font-weight: 700;">
-                  Jam Real-Time WIB (<span id="admin-realtime-clock">${cutoffStatus.clock.formattedTime}</span>):
+                  Waktu Real-Time (<span id="admin-realtime-clock">${cutoffStatus.clock.formattedFull}</span>):
                 </div>
                 <div id="admin-cutoff-status" style="font-weight: 800; font-size: 0.96rem;">
                   ${isPostCutoff ? '🔴 Lewat Cut-Off 21:00 (Ditutup)' : '🟢 Pre-Order H-1 Terbuka'}
